@@ -13,6 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   CORS_HEADERS,
   mapIntervalsActivity,
+  mapIntervalsDetail,
   mapIntervalsWellness,
 } from "../_shared/intervals.ts";
 
@@ -123,6 +124,42 @@ Deno.serve(async (req) => {
     if (action === "disconnect") {
       await admin.from("intervals_connections").delete().eq("user_id", user.id);
       return json({ connected: false });
+    }
+
+    if (action === "activity") {
+      const activityId = String(body.activityId || "");
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(activityId))
+        return json({ error: "Unknown activity." }, 400);
+
+      const { data: conn, error: connErr } = await admin
+        .from("intervals_connections")
+        .select("api_key")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (connErr) throw connErr;
+      if (!conn)
+        return json({ error: "Intervals.icu is not connected yet." }, 400);
+
+      const base = `https://intervals.icu/api/v1/activity/${activityId}`;
+      const headers = { Authorization: icuAuthHeader(conn.api_key) };
+      // Indoor sessions have no map and old watches may have no streams
+      const optional = (url: string) =>
+        fetch(url, { headers })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+      const [actResp, streams, map] = await Promise.all([
+        fetch(base, { headers }),
+        optional(`${base}/streams.json?types=time,heartrate`),
+        optional(`${base}/map`),
+      ]);
+      if (!actResp.ok)
+        return json(
+          { error: `Intervals.icu activity failed (${actResp.status})` },
+          502,
+        );
+
+      return json(mapIntervalsDetail(await actResp.json(), streams, map));
     }
 
     if (action === "sync") {

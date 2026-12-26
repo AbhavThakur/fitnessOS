@@ -460,7 +460,7 @@ export async function fetchAllUserData(userId) {
     routines: routinesRes.data || [],
     workoutSessions: sessionsRes.data || [],
     workoutSets: setsRes.data || [],
-    activities: activitiesRes.data || [],
+    activities: (activitiesRes.data || []).filter((a) => !a.metadata?.hidden),
     bodyScans: scansRes.data || [],
     goals: goalsRes.data || [],
     telemetry: telemetryRes.data || [],
@@ -922,6 +922,13 @@ export function intervalsRunSync({
     action: "sync",
     includeStrength,
     lookbackDays,
+  });
+}
+
+export function intervalsActivityDetail(activityId) {
+  return invokeAuthedFunction("intervals-sync", {
+    action: "activity",
+    activityId,
   });
 }
 

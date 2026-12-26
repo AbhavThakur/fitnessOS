@@ -157,7 +157,7 @@ export function GoalsView({
         lastActivitiesCount: res.activitiesCount,
         lastWellnessCount: res.wellnessCount,
       }));
-      await onDataChanged?.();
+      await onDataChanged?.(res.lastSyncedAt);
     } catch (err) {
       onToast?.(err.message, "error");
     } finally {

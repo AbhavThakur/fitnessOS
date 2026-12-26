@@ -103,6 +103,64 @@ export function mapIntervalsActivity(
   };
 }
 
+/** Average `values` into at most `maxPoints` evenly sized buckets, skipping gaps. */
+function downsampleHeartRate(times, values, maxPoints = 120) {
+  const size = Math.max(1, Math.ceil(values.length / maxPoints));
+  const points = [];
+  for (let i = 0; i < values.length; i += size) {
+    const chunk = values.slice(i, i + size).filter((v) => Number(v) > 0);
+    if (chunk.length === 0) continue;
+    points.push({
+      min: Math.round((Number(times[i] ?? i) / 60) * 10) / 10,
+      bpm: Math.round(chunk.reduce((s, v) => s + Number(v), 0) / chunk.length),
+    });
+  }
+  return points;
+}
+
+/** One activity with its heart rate chart, zones and route, small enough for a phone. */
+export function mapIntervalsDetail(act, streams, map) {
+  const num = (v, digits = 0) => {
+    const n = Number(v);
+    if (v == null || !Number.isFinite(n) || n <= 0) return null;
+    return Math.round(n * 10 ** digits) / 10 ** digits;
+  };
+  const stream = (type) =>
+    (Array.isArray(streams) ? streams : []).find((s) => s?.type === type)
+      ?.data || [];
+
+  // Intervals.icu stores the upper heart rate limit of each zone
+  const limits = Array.isArray(act?.icu_hr_zones) ? act.icu_hr_zones : [];
+  const secs = Array.isArray(act?.icu_hr_zone_times)
+    ? act.icu_hr_zone_times
+    : [];
+  const zones =
+    secs.some((s) => Number(s) > 0) && limits.length > 0
+      ? limits.map((high, i) => ({
+          zone: i + 1,
+          low: i === 0 ? null : Number(limits[i - 1]) + 1,
+          high: Number(high),
+          sec: Math.round(Number(secs[i]) || 0),
+        }))
+      : [];
+
+  const latlngs = (Array.isArray(map?.latlngs) ? map.latlngs : []).filter(
+    (p) => Array.isArray(p) && p[0] != null && p[1] != null,
+  );
+  const step = Math.max(1, Math.ceil(latlngs.length / 200));
+
+  return {
+    training_load: num(act?.icu_training_load),
+    hr_drop: num(act?.icu_hrr?.hrr),
+    avg_speed_kmh: num(Number(act?.average_speed) * 3.6, 1),
+    heart_rate: downsampleHeartRate(stream("time"), stream("heartrate")),
+    zones,
+    route: latlngs
+      .filter((_, i) => i % step === 0)
+      .map(([lat, lon]) => ({ lat, lon })),
+  };
+}
+
 export function mapIntervalsWellness(row, userId) {
   if (!row?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(row.id))) return null;
   const sleepMin =

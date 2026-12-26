@@ -3,8 +3,45 @@ import assert from "node:assert/strict";
 import {
   mapIntervalsType,
   mapIntervalsActivity,
+  mapIntervalsDetail,
   mapIntervalsWellness,
 } from "../supabase/functions/_shared/intervals.ts";
+
+test("mapIntervalsDetail: shrinks the heart rate stream and labels zones", () => {
+  const seconds = Array.from({ length: 3600 }, (_, i) => i);
+  const detail = mapIntervalsDetail(
+    {
+      icu_training_load: 72,
+      icu_hrr: { hrr: 31 },
+      icu_hr_zones: [130, 150, 190],
+      icu_hr_zone_times: [600, 1200, 1800],
+    },
+    [
+      { type: "time", data: seconds },
+      { type: "heartrate", data: seconds.map((s) => (s < 60 ? null : 140)) },
+    ],
+    null,
+  );
+  assert.equal(detail.training_load, 72);
+  assert.equal(detail.hr_drop, 31);
+  assert.equal(detail.avg_speed_kmh, null);
+  assert.ok(detail.heart_rate.length <= 120);
+  assert.ok(detail.heart_rate.every((p) => p.bpm === 140));
+  assert.deepEqual(detail.zones[1], {
+    zone: 2,
+    low: 131,
+    high: 150,
+    sec: 1200,
+  });
+  assert.deepEqual(detail.route, []);
+});
+
+test("mapIntervalsDetail: copes with an activity that has no heart rate", () => {
+  const detail = mapIntervalsDetail({}, null, { latlngs: [[1, 2], null] });
+  assert.deepEqual(detail.heart_rate, []);
+  assert.deepEqual(detail.zones, []);
+  assert.deepEqual(detail.route, [{ lat: 1, lon: 2 }]);
+});
 
 test("mapIntervalsType: maps hikes, walks, badminton, runs, and skips strength by default", () => {
   assert.equal(mapIntervalsType("Hike"), "trekking");

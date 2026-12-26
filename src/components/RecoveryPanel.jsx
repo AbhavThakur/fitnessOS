@@ -1,6 +1,7 @@
 import React from "react";
 import { SIGNAL_COLORS } from "../data/defaults";
-import { SmoothTrendChart } from "./Charts";
+import { computeFitness } from "../lib/coach";
+import { FitnessChart, SmoothTrendChart } from "./Charts";
 
 const STATUS_LABELS = {
   good: "Good",
@@ -17,8 +18,10 @@ const HELP = {
     "Big jumps in training time are when niggles tend to start. Build up gradually.",
 };
 
-export function RecoveryPanel({ signals }) {
-  if (signals.length === 0) {
+export function RecoveryPanel({ signals, telemetry }) {
+  const fitness = computeFitness(telemetry);
+
+  if (signals.length === 0 && !fitness) {
     return (
       <div className="empty-state">
         <p className="small muted">
@@ -64,19 +67,39 @@ export function RecoveryPanel({ signals }) {
           )}
         </div>
       ))}
-      <p className="tiny muted">
-        These are fitness hints, not medical advice. For heart rate zones and
-        detailed workout charts, open{" "}
-        <a
-          href="https://intervals.icu/fitness"
-          target="_blank"
-          rel="noreferrer"
-          style={{ color: "var(--teal)" }}
-        >
-          Intervals.icu
-        </a>
-        .
-      </p>
+      {fitness && (
+        <div className="card stack-sm">
+          <div className="row-between">
+            <h3>Fitness and fatigue</h3>
+            <span
+              className="badge"
+              style={{ color: SIGNAL_COLORS[fitness.status] }}
+            >
+              {fitness.label}
+            </span>
+          </div>
+          <div className="row-wrap" style={{ alignItems: "baseline", gap: 10 }}>
+            <span className="kpi-num-md">{fitness.fitness}</span>
+            <span className="small muted">
+              fitness
+              {fitness.change
+                ? ` (${fitness.change > 0 ? "+" : ""}${fitness.change} in 4 weeks)`
+                : ""}{" "}
+              • {fitness.fatigue} fatigue
+            </span>
+          </div>
+          <p className="small secondary">{fitness.text}</p>
+          {fitness.points.length > 1 && (
+            <FitnessChart data={fitness.points.slice(-42)} />
+          )}
+          <p className="tiny muted">
+            Green is fitness: your training over the last six weeks. Dashed is
+            fatigue: the last week. Both come from heart rate, so lifting counts
+            for less than badminton.
+          </p>
+        </div>
+      )}
+      <p className="tiny muted">These are fitness hints, not medical advice.</p>
     </div>
   );
 }

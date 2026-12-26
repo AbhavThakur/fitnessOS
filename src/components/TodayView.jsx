@@ -1,21 +1,15 @@
-import React, { useState } from "react";
+import React from "react";
 import { motion } from "framer-motion";
 import {
   Play,
   Plus,
   Scale,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  Edit3,
-  ArrowRight,
-  Watch,
   AlertTriangle,
   Sparkles,
   Check,
   Share2,
 } from "lucide-react";
-import { getActivityMeta, SIGNAL_COLORS } from "../data/defaults";
+import { SIGNAL_COLORS } from "../data/defaults";
 import {
   formatDuration,
   formatWeight,
@@ -31,11 +25,15 @@ import {
   detectDeloadSignal,
   computeRecompCoach,
   buildMonthlyWrapped,
+  buildWeeklyReview,
   computeTodayPlan,
   DAILY_HABITS,
   todayIsoKey,
 } from "../lib/coach";
 import { HeroRings } from "./HeroRings";
+import { BodySignals } from "./BodySignals";
+import { WeekCard } from "./WeekCard";
+import { SessionRow } from "./SessionRow";
 
 export function TodayView({
   profile,
@@ -45,7 +43,7 @@ export function TodayView({
   activities: allActivities,
   bodyScans,
   goals,
-  latestTelemetry,
+  telemetry,
   signals,
   weekSummary,
   monthSummary,
@@ -57,13 +55,10 @@ export function TodayView({
   onToggleHabit,
   onOpenActivityLog,
   onOpenBodyScan,
-  onEditActivity,
-  onDeleteSession,
-  onDeleteActivity,
+  onOpenDetail,
   onNavigate,
   onToast,
 }) {
-  const [expandedId, setExpandedId] = useState(null);
   const unit = profile?.weight_unit || "kg";
   const customTypes = profile?.custom_activity_types || [];
   const activities = allActivities.filter(isTrainingActivity);
@@ -174,6 +169,15 @@ export function TodayView({
     activities,
     exerciseRecords,
   });
+  const review = buildWeeklyReview({
+    workoutSessions,
+    activities,
+    telemetry,
+    gymTarget: Number(
+      gymGoal?.target_value || profile?.preferred_gym_days || 3,
+    ),
+    weekStartsOn: profile?.week_starts_on || "monday",
+  });
 
   const todayKey = todayIsoKey();
   const todayHabits = profile?.daily_habits?.[todayKey] || {};
@@ -196,28 +200,16 @@ export function TodayView({
       title: w.title,
       started_at: w.started_at,
       duration_sec: w.duration_sec,
-      meta: getActivityMeta("gym", customTypes),
-      sub: `${w.working_sets ?? w.total_sets} ${(w.working_sets ?? w.total_sets) === 1 ? "set" : "sets"} • ${Number(w.total_volume_kg || 0).toLocaleString()} kg`,
       raw: w,
     })),
-    ...activities.map((a) => {
-      const m = getActivityMeta(a.activity_type, customTypes);
-      const bits = [];
-      if (a.distance_km) bits.push(`${a.distance_km} km`);
-      if (a.elevation_gain_m) bits.push(`+${a.elevation_gain_m} m`);
-      if (a.avg_hr) bits.push(`${a.avg_hr} bpm`);
-      if (a.metadata?.score) bits.push(`Score ${a.metadata.score}`);
-      return {
-        id: a.id,
-        kind: "activity",
-        title: a.title,
-        started_at: a.started_at,
-        duration_sec: a.duration_sec,
-        meta: m,
-        sub: bits.join(" • "),
-        raw: a,
-      };
-    }),
+    ...activities.map((a) => ({
+      id: a.id,
+      kind: "activity",
+      title: a.title,
+      started_at: a.started_at,
+      duration_sec: a.duration_sec,
+      raw: a,
+    })),
   ].sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
 
   return (
@@ -252,7 +244,7 @@ export function TodayView({
           </h1>
         </div>
 
-        <div className="row-wrap">
+        <div className="quick-row">
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -284,23 +276,25 @@ export function TodayView({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 20,
-            flexWrap: "wrap",
-          }}
         >
-          <div style={{ flex: 1, minWidth: 200 }} className="stack-sm">
-            <div className="eyebrow" style={{ color: readiness.accentHex }}>
-              What to do today
+          <div className="stack-sm">
+            <div className="row-between" style={{ alignItems: "flex-start" }}>
+              <div>
+                <div className="eyebrow" style={{ color: readiness.accentHex }}>
+                  What to do today
+                </div>
+                <h2 className="hero-title">{plan.title}</h2>
+              </div>
+              {heroRings.length > 0 && (
+                <HeroRings
+                  rings={heroRings}
+                  size={112}
+                  centerValue={`${overallWeekPct}%`}
+                  auraColor={readiness.accentHex}
+                />
+              )}
             </div>
-            <h2 style={{ fontSize: "1.5rem" }}>{plan.title}</h2>
-            <p
-              className="small secondary"
-              style={{ maxWidth: 390, lineHeight: 1.55 }}
-            >
+            <p className="small secondary" style={{ lineHeight: 1.55 }}>
               {plan.detail}
             </p>
             {plan.reasons.length > 0 && (
@@ -348,16 +342,6 @@ export function TodayView({
                 </span>
               )}
             </div>
-          </div>
-
-          <div className="hero-rings-wrap">
-            <HeroRings
-              rings={heroRings}
-              size={156}
-              centerValue={`${overallWeekPct}%`}
-              centerLabel="TARGETS"
-              auraColor={readiness.accentHex}
-            />
           </div>
         </motion.div>
 
@@ -452,6 +436,56 @@ export function TodayView({
         </div>
       )}
 
+      <div className="bento-split">
+        <BodySignals signals={signals} onNavigate={onNavigate} />
+        <WeekCard
+          weekGrid={weekGrid}
+          review={review}
+          customTypes={customTypes}
+        />
+      </div>
+
+      <section className="stack-sm">
+        <div className="row-between week-heading">
+          <h3>Recent sessions</h3>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => onOpenActivityLog("badminton")}
+          >
+            <Plus size={14} /> Log
+          </button>
+        </div>
+        {feed.length === 0 ? (
+          <div className="empty-state">
+            <p className="small muted">
+              No sessions logged yet. Start a workout or sync Intervals.icu in
+              Goals → Settings.
+            </p>
+          </div>
+        ) : (
+          feed
+            .slice(0, 4)
+            .map((item) => (
+              <SessionRow
+                key={item.id}
+                entry={item}
+                customTypes={customTypes}
+                onOpen={onOpenDetail}
+              />
+            ))
+        )}
+        {feed.length > 4 && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => onNavigate("progress")}
+          >
+            See all sessions
+          </button>
+        )}
+      </section>
+
       {/* 1-Tap Daily Habits (No tedious macro logging!) */}
       <div className="card card-tight stack-sm">
         <div className="row-between" style={{ flexWrap: "wrap" }}>
@@ -512,7 +546,7 @@ export function TodayView({
             </p>
           ) : (
             <>
-              <div className="grid-2" style={{ gap: 10 }}>
+              <div className="tile-grid">
                 <MetricTile
                   label="Weight"
                   value={formatWeight(latestScan.weight_kg, unit)}
@@ -559,364 +593,41 @@ export function TodayView({
           )}
         </div>
 
-        <div className="stack" style={{ gap: 14 }}>
-          {/* Week Activity Dots */}
-          <div className="card card-tight stack-sm">
-            <div className="row-between">
-              <div className="eyebrow">This Week</div>
-              <span className="badge badge-accent mono">
-                {weekSummary.totalSessions}{" "}
-                {weekSummary.totalSessions === 1 ? "workout" : "workouts"}
-              </span>
+        <div
+          className="card card-tight"
+          style={{
+            background:
+              "linear-gradient(135deg, rgba(45,212,191,0.09), rgba(16,19,27,0.92) 60%)",
+            borderColor: "rgba(45,212,191,0.28)",
+          }}
+        >
+          <div className="stack-sm" style={{ alignItems: "flex-start" }}>
+            <div className="eyebrow" style={{ color: "var(--teal)" }}>
+              {wrapped.monthLabel}
             </div>
-            <div className="week-grid">
-              {weekGrid.map((d) => (
-                <div
-                  key={d.iso}
-                  className={`week-day ${d.isToday ? "today" : ""}`}
-                >
-                  <span className="tiny muted">{d.dayLabel}</span>
-                  <span
-                    className="mono small"
-                    style={{
-                      fontWeight: 700,
-                      color: d.count > 0 ? "var(--text)" : "var(--text-muted)",
-                    }}
-                  >
-                    {d.dayNum}
-                  </span>
-                  <div className="row" style={{ gap: 3, minHeight: 14 }}>
-                    {d.types.length === 0 ? (
-                      <span
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: "50%",
-                          background: "rgba(255,255,255,0.1)",
-                        }}
-                      />
-                    ) : (
-                      d.types.slice(0, 3).map((t) => {
-                        const m = getActivityMeta(t, customTypes);
-                        return (
-                          <span
-                            key={t}
-                            title={m.label}
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: "50%",
-                              background: m.color,
-                            }}
-                          />
-                        );
-                      })
-                    )}
-                  </div>
+            <div className="tile-grid" style={{ width: "100%" }}>
+              {[
+                ["Gym", wrapped.gymCount],
+                ["Badminton", wrapped.badmintonCount],
+                ["Treks", wrapped.trekCount],
+                ["Active time", formatDuration(wrapped.totalMinutes * 60)],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <div className="tiny muted">{label}</div>
+                  <div className="signal-value">{value}</div>
                 </div>
               ))}
             </div>
-          </div>
-
-          {/* Amazfit / Intervals.icu Wellness Tile */}
-          <div className="card card-tight stack-sm">
-            <div className="row-between">
-              <div className="row" style={{ gap: 9 }}>
-                <div className="icon-tile" style={{ width: 34, height: 34 }}>
-                  <Watch size={16} color="var(--teal)" />
-                </div>
-                <div>
-                  <div className="small" style={{ fontWeight: 700 }}>
-                    How your body is doing
-                  </div>
-                  <div className="tiny muted">
-                    {latestTelemetry
-                      ? "Compared with your own normal"
-                      : "Link Intervals.icu in Settings"}
-                  </div>
-                </div>
-              </div>
-              {latestTelemetry?.battery_pct != null && (
-                <span className="badge badge-success mono">
-                  {latestTelemetry.battery_pct}%
-                </span>
-              )}
-            </div>
-
-            {latestTelemetry ? (
-              <>
-                <div className="grid-2" style={{ gap: 8 }}>
-                  {signals.map((s) => (
-                    <div
-                      key={s.key}
-                      className="stat-box"
-                      style={{ padding: "9px 10px" }}
-                    >
-                      <div className="tiny muted">{s.label}</div>
-                      <div
-                        className="mono small"
-                        style={{
-                          fontWeight: 700,
-                          marginTop: 2,
-                          color: SIGNAL_COLORS[s.status],
-                        }}
-                      >
-                        {s.value}
-                      </div>
-                      <div className="tiny muted">
-                        {s.normal
-                          ? `Normal ${s.normal}`
-                          : "Learning your normal"}
-                        {s.isToday ? "" : " • yesterday"}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ alignSelf: "flex-start" }}
-                  onClick={() => onNavigate("progress")}
-                >
-                  See trends in Progress <ArrowRight size={13} />
-                </button>
-              </>
-            ) : (
-              <div className="row-between">
-                <span className="tiny secondary">
-                  Pulls sleep, HRV, RHR &amp; workouts free via Intervals.icu.
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onNavigate("goals")}
-                >
-                  Setup <ArrowRight size={13} />
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleShareWrapped}
+            >
+              <Share2 size={14} /> Copy recap
+            </button>
           </div>
         </div>
       </div>
-
-      {/* Monthly Wrapped Snapshot */}
-      <div
-        className="card card-tight"
-        style={{
-          background:
-            "linear-gradient(135deg, rgba(45,212,191,0.09), rgba(16,19,27,0.92) 60%)",
-          borderColor: "rgba(45,212,191,0.28)",
-        }}
-      >
-        <div className="row-between" style={{ flexWrap: "wrap", gap: 10 }}>
-          <div>
-            <div className="eyebrow" style={{ color: "var(--teal)" }}>
-              {wrapped.monthLabel} Snapshot
-            </div>
-            <div className="small secondary" style={{ marginTop: 4 }}>
-              <span
-                className="mono"
-                style={{ color: "var(--text)", fontWeight: 700 }}
-              >
-                {wrapped.gymCount}
-              </span>{" "}
-              gym •{" "}
-              <span
-                className="mono"
-                style={{ color: "var(--text)", fontWeight: 700 }}
-              >
-                {wrapped.badmintonCount}
-              </span>{" "}
-              badminton •{" "}
-              <span
-                className="mono"
-                style={{ color: "var(--text)", fontWeight: 700 }}
-              >
-                {wrapped.trekCount}
-              </span>{" "}
-              trek
-              {wrapped.totalElevM > 0
-                ? ` (+${wrapped.totalElevM}m)`
-                : ""} •{" "}
-              <span
-                className="mono"
-                style={{ color: "var(--text)", fontWeight: 700 }}
-              >
-                {wrapped.totalMinutes}
-              </span>{" "}
-              active min
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleShareWrapped}
-          >
-            <Share2 size={14} /> Copy Recap
-          </button>
-        </div>
-      </div>
-
-      {/* Recent Activity Feed */}
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h3>Recent Sessions</h3>
-            <div className="tiny muted">
-              Strength, court, trail &amp; custom activities
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenActivityLog("badminton")}
-          >
-            <Plus size={14} /> Log Activity
-          </button>
-        </div>
-
-        {feed.length === 0 ? (
-          <div className="empty-state">
-            <p className="small muted">
-              No sessions logged yet. Start a workout or sync Intervals.icu in
-              Goals → Settings.
-            </p>
-          </div>
-        ) : (
-          <div className="stack-sm">
-            {feed.slice(0, 6).map((item) => {
-              const setsForSession =
-                item.kind === "gym"
-                  ? workoutSets
-                      .filter((s) => s.session_id === item.id)
-                      .sort(
-                        (a, b) =>
-                          new Date(a.completed_at) - new Date(b.completed_at),
-                      )
-                  : [];
-              const isOpen = expandedId === item.id;
-
-              return (
-                <div
-                  key={item.id}
-                  className="list-item"
-                  style={{
-                    flexDirection: "column",
-                    alignItems: "stretch",
-                    gap: 10,
-                  }}
-                >
-                  <div className="row-between" style={{ flexWrap: "wrap" }}>
-                    <div className="row" style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        className="icon-tile"
-                        style={{
-                          background: `${item.meta.color}18`,
-                          borderColor: `${item.meta.color}40`,
-                        }}
-                      >
-                        {item.meta.emoji}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          className="small"
-                          style={{
-                            fontWeight: 700,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {item.title}
-                        </div>
-                        <div className="tiny muted">
-                          {[item.sub, formatDuration(item.duration_sec)]
-                            .filter(Boolean)
-                            .join(" • ")}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="row" style={{ gap: 4 }}>
-                      <span
-                        className="tiny muted mono"
-                        style={{ marginRight: 4 }}
-                      >
-                        {new Date(item.started_at).toLocaleDateString(
-                          undefined,
-                          { month: "short", day: "numeric" },
-                        )}
-                      </span>
-                      {setsForSession.length > 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-icon-sm"
-                          onClick={() => setExpandedId(isOpen ? null : item.id)}
-                          aria-label="Toggle sets"
-                        >
-                          {isOpen ? (
-                            <ChevronUp size={15} />
-                          ) : (
-                            <ChevronDown size={15} />
-                          )}
-                        </button>
-                      )}
-                      {item.kind === "activity" && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-icon-sm"
-                          onClick={() => onEditActivity(item.raw)}
-                          aria-label="Edit activity"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon-sm"
-                        onClick={() =>
-                          item.kind === "gym"
-                            ? onDeleteSession(item.raw)
-                            : onDeleteActivity(item.raw)
-                        }
-                        aria-label="Delete session"
-                      >
-                        <Trash2 size={14} color="var(--text-muted)" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {isOpen && setsForSession.length > 0 && (
-                    <div
-                      style={{
-                        borderTop: "1px solid var(--border)",
-                        paddingTop: 8,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 4,
-                      }}
-                    >
-                      {setsForSession.map((s) => (
-                        <div key={s.id} className="row-between tiny secondary">
-                          <span>
-                            {s.exercise_name} ·{" "}
-                            {s.is_warmup ? "W" : `Set ${s.set_number}`}
-                          </span>
-                          <span className="mono" style={{ fontWeight: 600 }}>
-                            {s.duration_sec
-                              ? `${s.duration_sec}s`
-                              : `${s.weight_kg} kg × ${s.reps}`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

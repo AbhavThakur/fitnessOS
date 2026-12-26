@@ -6,6 +6,7 @@
  */
 
 import {
+  startOfLocalDay,
   startOfLocalWeek,
   isWithinRange,
   computeExerciseHistory,
@@ -150,6 +151,161 @@ function dailySeries(telemetry, field) {
 }
 
 /**
+ * Long-term fitness against recent fatigue, from Intervals.icu's daily load averages.
+ */
+export function computeFitness(telemetry = [], now = new Date()) {
+  const fitness = dailySeries(telemetry, "ctl");
+  const fatigue = dailySeries(telemetry, "atl").at(-1);
+  const latest = fitness.at(-1);
+  const oldestFresh = new Date(now);
+  oldestFresh.setDate(oldestFresh.getDate() - 2);
+  if (!latest || !fatigue || latest.date < todayIsoKey(oldestFresh))
+    return null;
+  if (latest.value < 5) return null;
+
+  const monthAgo = new Date(now);
+  monthAgo.setDate(monthAgo.getDate() - 28);
+  const before = fitness.findLast((p) => p.date <= todayIsoKey(monthAgo));
+  const freshness = latest.value - fatigue.value;
+
+  // Same limits as the form zones in Intervals.icu
+  let status = "good";
+  let label = "Balanced";
+  let text = "Your recent training matches what your body is used to.";
+  if (freshness < -30) {
+    status = "watch";
+    label = "Overloaded";
+    text =
+      "You are doing far more than your body is used to. Plan an easy day or two.";
+  } else if (freshness < -10) {
+    label = "Building";
+    text =
+      "You are training more than usual, which is how fitness grows. Keep sleep up.";
+  } else if (freshness > 20) {
+    status = "ok";
+    label = "Losing fitness";
+    text = "You have done less than usual lately. Time to get moving again.";
+  } else if (freshness > 5) {
+    label = "Fresh";
+    text = "You are well rested. A good time for a hard session.";
+  }
+
+  const fatigueByDay = new Map(
+    dailySeries(telemetry, "atl").map((p) => [p.date, p.value]),
+  );
+  return {
+    fitness: Math.round(latest.value),
+    fatigue: Math.round(fatigue.value),
+    change: before ? Math.round(latest.value - before.value) : null,
+    points: fitness.map((p) => ({
+      label: p.date.slice(5),
+      fitness: p.value,
+      fatigue: fatigueByDay.get(p.date) ?? null,
+    })),
+    status,
+    label,
+    text,
+  };
+}
+
+/** This week so far against the same days last week; on the first day it reviews last week. */
+export function buildWeeklyReview({
+  workoutSessions = [],
+  activities = [],
+  telemetry = [],
+  gymTarget = 3,
+  weekStartsOn = "monday",
+  now = new Date(),
+}) {
+  const shiftDays = (date, days) => {
+    const d = new Date(date);
+    d.setDate(d.getDate() + days);
+    return d;
+  };
+  const thisWeek = startOfLocalWeek(now, weekStartsOn);
+  const isFirstDay = startOfLocalDay(now).getTime() === thisWeek.getTime();
+  const start = isFirstDay ? shiftDays(thisWeek, -7) : thisWeek;
+  const end = isFirstDay ? thisWeek : new Date(now);
+
+  const training = [
+    ...workoutSessions.map((w) => ({ ...w, activity_type: "gym" })),
+    ...activities.filter(isTrainingActivity),
+  ];
+  const sleepDays = dailySeries(telemetry, "sleep_total_min");
+  const totals = (from, to) => {
+    const done = training.filter((t) => isWithinRange(t.started_at, from, to));
+    const lastDay = todayIsoKey(new Date(to.getTime() - 1));
+    const nights = sleepDays.filter(
+      (p) => p.date >= todayIsoKey(from) && p.date <= lastDay,
+    );
+    return {
+      count: done.length,
+      gym: done.filter((t) => t.activity_type === "gym").length,
+      minutes: done.reduce((s, t) => s + (Number(t.duration_sec) || 0) / 60, 0),
+      sleep: nights.length >= 2 ? average(nights.map((p) => p.value)) : null,
+    };
+  };
+  const current = totals(start, end);
+  const previous = totals(shiftDays(start, -7), shiftDays(end, -7));
+  if (current.count === 0 && previous.count === 0) return null;
+
+  const moreMinutes = current.minutes - previous.minutes;
+  let win = null;
+  if (current.gym >= gymTarget)
+    win = `You hit your gym target with ${current.gym} sessions.`;
+  else if (moreMinutes >= 15)
+    win = `You trained ${formatDuration(moreMinutes * 60)} more than the week before.`;
+  else if (current.count > 0)
+    win = `You showed up ${current.count} ${current.count === 1 ? "time" : "times"}.`;
+
+  const gymLeft = gymTarget - current.gym;
+  let focus = "Keep the same rhythm. It is working.";
+  if (
+    previous.minutes > 0 &&
+    current.minutes > previous.minutes * 1.5 &&
+    moreMinutes > 60
+  )
+    focus = "Training jumped a lot, so keep the next days lighter.";
+  else if (current.sleep != null && current.sleep < 420)
+    focus = `Sleep. Go to bed about ${Math.ceil((420 - current.sleep) / 15) * 15} min earlier to reach 7 hours.`;
+  else if (gymLeft > 0)
+    focus = isFirstDay
+      ? `Get ${gymTarget} gym sessions in this week. Last week you did ${current.gym}.`
+      : `${gymLeft} more gym ${gymLeft === 1 ? "session" : "sessions"} to reach your target.`;
+
+  return {
+    title: isFirstDay ? "Last week" : "Your week so far",
+    stats: [
+      {
+        label: "Workouts",
+        value: String(current.count),
+        change: current.count - previous.count,
+        changeText: String(Math.abs(current.count - previous.count)),
+      },
+      {
+        label: "Active time",
+        value: formatDuration(current.minutes * 60),
+        change: Math.round(moreMinutes),
+        changeText: formatDuration(Math.abs(moreMinutes) * 60),
+      },
+      current.sleep != null && {
+        label: "Sleep a night",
+        value: formatDuration(current.sleep * 60),
+        change:
+          previous.sleep == null
+            ? 0
+            : Math.round(current.sleep - previous.sleep),
+        changeText: formatDuration(
+          Math.abs(current.sleep - (previous.sleep ?? current.sleep)) * 60,
+        ),
+      },
+    ].filter(Boolean),
+    win,
+    focus,
+  };
+}
+
+/**
  * Compare recovery and training with the user's own recent normal, in plain words.
  * Status: good | ok | watch | learning (not enough history yet).
  */
@@ -229,12 +385,21 @@ export function computeSignals({
           text: "Heart rate variability is well below your normal, so recovery is behind",
         };
       if (v >= normal)
-        return { status: "good", text: "Heart rate variability looks recovered" };
-      return { status: "ok", text: "Heart rate variability is close to normal" };
+        return {
+          status: "good",
+          text: "Heart rate variability looks recovered",
+        };
+      return {
+        status: "ok",
+        text: "Heart rate variability is close to normal",
+      };
     },
   );
 
-  const training = [...workoutSessions, ...activities.filter(isTrainingActivity)];
+  const training = [
+    ...workoutSessions,
+    ...activities.filter(isTrainingActivity),
+  ];
   if (training.length > 0) {
     const minutesBetween = (fromDay, toDay) =>
       training.reduce((sum, t) => {
@@ -249,7 +414,9 @@ export function computeSignals({
     const recent = minutesBetween(0, 7);
     const priorWeeks = Math.min(3, Math.floor((oldestAge - 7) / 7));
     const usual =
-      priorWeeks >= 2 ? minutesBetween(7, 7 + priorWeeks * 7) / priorWeeks : null;
+      priorWeeks >= 2
+        ? minutesBetween(7, 7 + priorWeeks * 7) / priorWeeks
+        : null;
     signals.push({
       key: "training",
       label: "Training, last 7 days",
@@ -293,7 +460,10 @@ export function computeTodayPlan({
     );
     if (!goal) return 0;
     const summary = goal.period === "monthly" ? monthSummary : weekSummary;
-    return Math.max(0, Number(goal.target_value) - (summary?.counts?.[type] || 0));
+    return Math.max(
+      0,
+      Number(goal.target_value) - (summary?.counts?.[type] || 0),
+    );
   };
   const gymLeft = left("gym");
   const courtLeft = left("badminton");
@@ -301,11 +471,12 @@ export function computeTodayPlan({
   const hasGymGoal = goals.some(
     (g) => g.activity_type === "gym" && g.status === "active",
   );
-  const reasons = ["watch", "good", "ok"].flatMap((status) =>
-    signals.filter((s) => s.status === status),
-  ).slice(0, 3);
+  const reasons = ["watch", "good", "ok"]
+    .flatMap((status) => signals.filter((s) => s.status === status))
+    .slice(0, 3);
   const daysLeft =
-    new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+    new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() -
+    now.getDate();
 
   if (trainedToday)
     return {
@@ -327,7 +498,9 @@ export function computeTodayPlan({
   if (gymLeft > 0)
     return {
       kind: "workout",
-      title: nextRoutine ? `Do ${nextRoutine.title} today` : "Go to the gym today",
+      title: nextRoutine
+        ? `Do ${nextRoutine.title} today`
+        : "Go to the gym today",
       detail: `${gymLeft} gym ${gymLeft === 1 ? "session" : "sessions"} left to reach this week's target.`,
       reasons,
     };
@@ -338,9 +511,10 @@ export function computeTodayPlan({
       detail: "Your gym target is done. A match completes your week.",
       reasons,
     };
-  const trekNote = trekLeft > 0
-    ? ` ${daysLeft === 0 ? "Today is the last day" : `${daysLeft} ${daysLeft === 1 ? "day is" : "days are"} left`} for this month's trek.`
-    : "";
+  const trekNote =
+    trekLeft > 0
+      ? ` ${daysLeft === 0 ? "Today is the last day" : `${daysLeft} ${daysLeft === 1 ? "day is" : "days are"} left`} for this month's trek.`
+      : "";
   if (signals.some((s) => s.status === "watch"))
     return {
       kind: "rest",

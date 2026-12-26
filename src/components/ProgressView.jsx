@@ -1,29 +1,41 @@
 import React, { useState } from "react";
-import { Plus, Trash2, Edit3, Scale } from "lucide-react";
+import { Plus, Trash2, Scale } from "lucide-react";
 import { getActivityMeta, BUILT_IN_ACTIVITY_TYPES } from "../data/defaults";
-import { routeToSvgPoints } from "../lib/gpx";
-import { formatDuration } from "../lib/metrics";
+import {
+  formatDuration,
+  groupEntriesByWeek,
+  weeklyMinutesBySport,
+} from "../lib/metrics";
 import { computeConsistencyScore } from "../lib/coach";
-import { SmoothTrendChart, ConsistencyBarChart } from "./Charts";
+import {
+  SmoothTrendChart,
+  ConsistencyBarChart,
+  WeeklySportChart,
+} from "./Charts";
+import { ActivityCalendar } from "./ActivityCalendar";
+import { SessionRow } from "./SessionRow";
 import { BodySilhouette } from "./BodySilhouette";
 import { RecoveryPanel } from "./RecoveryPanel";
 
 export function ProgressView({
+  initialTab,
   profile,
   workoutSessions,
   workoutSets,
   activities,
   bodyScans,
   signals,
+  telemetry,
   onOpenActivityLog,
-  onEditActivity,
-  onDeleteActivity,
-  onDeleteSession,
+  onOpenDetail,
   onOpenBodyScan,
   onDeleteBodyScan,
 }) {
-  const [subTab, setSubTab] = useState("activities");
+  const [subTab, setSubTab] = useState(initialTab);
   const [filterType, setFilterType] = useState("all");
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [weeksShown, setWeeksShown] = useState(4);
+  const weekStartsOn = profile?.week_starts_on || "monday";
   const [scanMetric, setScanMetric] = useState("body_fat_pct");
   const customTypes = profile?.custom_activity_types || [];
 
@@ -49,10 +61,20 @@ export function ProgressView({
     })),
   ].sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
 
-  const visibleEntries =
-    filterType === "all"
-      ? allEntries
-      : allEntries.filter((e) => e.type === filterType);
+  const visibleEntries = allEntries.filter(
+    (e) =>
+      (filterType === "all" || e.type === filterType) &&
+      (!selectedDay || new Date(e.started_at).toDateString() === selectedDay),
+  );
+  const weekGroups = groupEntriesByWeek(visibleEntries, {
+    weekStartsOn,
+    foldMinor: filterType === "all",
+  });
+  const sportWeeks = weeklyMinutesBySport(allEntries, { weekStartsOn });
+  const sportSeries = sportWeeks.types.map((key) => {
+    const { label, color } = getActivityMeta(key, customTypes);
+    return { key, label, color };
+  });
 
   const usedCustomTypes = customTypes.filter(
     (ct) => !BUILT_IN_ACTIVITY_TYPES.some((b) => b.key === ct.key),
@@ -177,8 +199,16 @@ export function ProgressView({
 
       {/* ── ACTIVITIES ──────────────────────────────────────────────────── */}
       {subTab === "activities" && (
-        <div className="stack-sm">
-          <div className="row-wrap">
+        <div className="stack">
+          <ActivityCalendar
+            entries={allEntries}
+            customTypes={customTypes}
+            weekStartsOn={weekStartsOn}
+            selectedDay={selectedDay}
+            onSelectDay={setSelectedDay}
+          />
+
+          <div className="quick-row">
             {filterOptions.map((opt) => (
               <button
                 key={opt.key}
@@ -210,164 +240,59 @@ export function ProgressView({
               </button>
             </div>
           ) : (
-            visibleEntries.map((entry) => {
-              const meta = getActivityMeta(entry.type, customTypes);
-              const svgRoute =
-                entry.kind === "activity" && entry.raw.route_points
-                  ? routeToSvgPoints(entry.raw.route_points, 220, 72, 6)
-                  : null;
-
-              return (
-                <div key={entry.id} className="card card-tight stack-sm">
-                  <div className="row-between" style={{ flexWrap: "wrap" }}>
-                    <div className="row" style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        className="icon-tile"
-                        style={{
-                          background: `${meta.color}18`,
-                          borderColor: `${meta.color}40`,
-                        }}
-                      >
-                        {meta.emoji}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="small" style={{ fontWeight: 700 }}>
-                          {entry.title}
-                        </div>
-                        <div className="tiny muted">
-                          {new Date(entry.started_at).toLocaleDateString(
-                            undefined,
-                            {
-                              weekday: "short",
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            },
-                          )}
-                          {" • "}
-                          {formatDuration(entry.duration_sec)}
-                          {entry.kind === "activity" &&
-                          entry.raw.source === "gpx"
-                            ? " • GPX"
-                            : ""}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="row" style={{ gap: 4 }}>
-                      {entry.kind === "activity" && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-icon-sm"
-                          onClick={() => onEditActivity(entry.raw)}
-                          aria-label="Edit"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon-sm"
-                        onClick={() =>
-                          entry.kind === "gym"
-                            ? onDeleteSession(entry.raw)
-                            : onDeleteActivity(entry.raw)
-                        }
-                        aria-label="Delete"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+            <>
+              {weekGroups.slice(0, weeksShown).map((week) => (
+                <section key={week.key} className="stack-sm">
+                  <div className="row-between week-heading">
+                    <h3>{week.label}</h3>
+                    {week.main.length > 0 && (
+                      <span className="tiny muted">
+                        {week.main.length}{" "}
+                        {week.main.length === 1 ? "session" : "sessions"} •{" "}
+                        {formatDuration(week.minutes * 60)}
+                      </span>
+                    )}
                   </div>
-
-                  {entry.kind === "gym" ? (
-                    <div className="row-wrap">
-                      <span className="badge badge-accent mono">
-                        {entry.raw.working_sets ?? entry.raw.total_sets}{" "}
-                        {(entry.raw.working_sets ?? entry.raw.total_sets) === 1
-                          ? "working set"
-                          : "working sets"}
-                      </span>
-                      <span className="badge mono">
-                        {Number(
-                          entry.raw.total_volume_kg || 0,
-                        ).toLocaleString()}{" "}
-                        kg
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="row-wrap">
-                      {entry.raw.distance_km != null && (
-                        <span className="badge badge-teal mono">
-                          {entry.raw.distance_km} km
-                        </span>
-                      )}
-                      {entry.raw.elevation_gain_m != null && (
-                        <span className="badge badge-teal mono">
-                          +{entry.raw.elevation_gain_m} m elev
-                        </span>
-                      )}
-                      {entry.raw.avg_hr != null && (
-                        <span className="badge mono">
-                          Avg {entry.raw.avg_hr} bpm
-                        </span>
-                      )}
-                      {entry.raw.peak_hr != null && (
-                        <span className="badge mono">
-                          Peak {entry.raw.peak_hr} bpm
-                        </span>
-                      )}
-                      {entry.raw.calories != null && (
-                        <span className="badge mono">
-                          {Number(entry.raw.calories).toLocaleString()} kcal
-                        </span>
-                      )}
-                      {entry.raw.metadata?.result && (
-                        <span
-                          className={`badge ${entry.raw.metadata.result === "win" ? "badge-success" : ""}`}
-                        >
-                          {entry.raw.metadata.result.toUpperCase()}
-                        </span>
-                      )}
-                      {entry.raw.metadata?.score && (
-                        <span className="badge mono">
-                          {entry.raw.metadata.score}
-                        </span>
-                      )}
-                    </div>
+                  {week.main.map((entry) => (
+                    <SessionRow
+                      key={entry.id}
+                      entry={entry}
+                      customTypes={customTypes}
+                      onOpen={onOpenDetail}
+                    />
+                  ))}
+                  {week.minor.length > 0 && (
+                    <details className="minor-entries">
+                      <summary>
+                        {week.minor.length} short{" "}
+                        {week.minor.length === 1
+                          ? "walk or ride"
+                          : "walks and rides"}
+                      </summary>
+                      <div className="stack-sm">
+                        {week.minor.map((entry) => (
+                          <SessionRow
+                            key={entry.id}
+                            entry={entry}
+                            customTypes={customTypes}
+                            onOpen={onOpenDetail}
+                          />
+                        ))}
+                      </div>
+                    </details>
                   )}
-
-                  {svgRoute && (
-                    <div
-                      style={{
-                        borderRadius: 10,
-                        background: "rgba(20,184,166,0.06)",
-                        border: "1px solid rgba(20,184,166,0.2)",
-                        padding: 8,
-                      }}
-                    >
-                      <svg
-                        viewBox="0 0 220 72"
-                        style={{ width: "100%", height: 72, display: "block" }}
-                      >
-                        <polyline
-                          points={svgRoute}
-                          fill="none"
-                          stroke="#14b8a6"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </div>
-                  )}
-
-                  {entry.raw.notes && (
-                    <p className="tiny secondary">{entry.raw.notes}</p>
-                  )}
-                </div>
-              );
-            })
+                </section>
+              ))}
+              {weekGroups.length > weeksShown && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setWeeksShown(weeksShown + 8)}
+                >
+                  Show older weeks
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
@@ -496,11 +421,34 @@ export function ProgressView({
         </div>
       )}
 
-      {subTab === "recovery" && <RecoveryPanel signals={signals} />}
+      {subTab === "recovery" && (
+        <RecoveryPanel signals={signals} telemetry={telemetry} />
+      )}
 
       {/* ── ANALYTICS ───────────────────────────────────────────────────── */}
       {subTab === "analytics" && (
         <div className="stack">
+          {sportSeries.length > 0 && (
+            <div className="card stack-sm">
+              <div>
+                <h3>Training time by sport</h3>
+                <div className="tiny muted">Hours per week, last 8 weeks</div>
+              </div>
+              <WeeklySportChart rows={sportWeeks.rows} series={sportSeries} />
+              <div className="row-wrap tiny muted" style={{ gap: 12 }}>
+                {sportSeries.map((s) => (
+                  <span key={s.key} className="row" style={{ gap: 5 }}>
+                    <span
+                      className="legend-dot"
+                      style={{ background: s.color }}
+                    />
+                    {s.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="card">
             <div className="card-header">
               <div>

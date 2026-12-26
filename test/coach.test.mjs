@@ -8,6 +8,8 @@ import {
   computeRecompCoach,
   buildMonthlyWrapped,
   computeSignals,
+  computeFitness,
+  buildWeeklyReview,
   computeTodayPlan,
 } from "../src/lib/coach.js";
 
@@ -18,6 +20,50 @@ const wellnessDays = (values, field) =>
     [field]: v,
   }));
 const byKey = (signals) => Object.fromEntries(signals.map((s) => [s.key, s]));
+
+test("computeFitness: explains fitness against fatigue in plain words", () => {
+  const now = new Date(2026, 11, 26, 9);
+  const rows = [
+    { wellness_date: "2026-12-26", ctl: 30, atl: 65 },
+    { wellness_date: "2026-11-28", ctl: 24, atl: 24 },
+  ];
+  const fitness = computeFitness(rows, now);
+  assert.equal(fitness.label, "Overloaded");
+  assert.equal(fitness.change, 6);
+  // Intervals.icu calls a form of -26 the optimal training zone
+  const building = [{ wellness_date: "2026-12-26", ctl: 10, atl: 36 }];
+  assert.equal(computeFitness(building, now).label, "Building");
+  assert.equal(computeFitness([], now), null);
+  assert.equal(computeFitness(rows.slice(1), now), null);
+});
+
+test("buildWeeklyReview: compares the same days of both weeks", () => {
+  const gym = (day, minutes = 60) => ({
+    started_at: new Date(2026, 11, day, 12).toISOString(),
+    duration_sec: minutes * 60,
+  });
+  const telemetry = [21, 22, 23].map((d) => ({
+    wellness_date: `2026-12-${d}`,
+    sleep_total_min: 400,
+  }));
+  const review = buildWeeklyReview({
+    workoutSessions: [gym(21), gym(22), gym(14), gym(18)],
+    telemetry,
+    now: new Date(2026, 11, 23, 20),
+  });
+  assert.equal(review.title, "Your week so far");
+  assert.equal(review.stats[0].value, "2");
+  assert.equal(review.stats[0].change, 1);
+  assert.match(review.focus, /30 min earlier/);
+
+  const monday = buildWeeklyReview({
+    workoutSessions: [gym(21), gym(22), gym(24)],
+    now: new Date(2026, 11, 28, 8),
+  });
+  assert.equal(monday.title, "Last week");
+  assert.match(monday.win, /gym target with 3/);
+  assert.equal(buildWeeklyReview({}), null);
+});
 
 test("computeSignals: compares today with the user's own normal", () => {
   const { rhr } = byKey(

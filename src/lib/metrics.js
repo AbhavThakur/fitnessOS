@@ -66,6 +66,213 @@ export function dropLoggedWatchGym(activities = [], workoutSessions = []) {
   );
 }
 
+/** Intervals.icu id of a synced activity, or null for anything logged by hand. */
+export function getIntervalsId(activity) {
+  const id = String(activity?.external_id || "");
+  return id.startsWith("icu_") ? id.slice(4) : null;
+}
+
+/** The watch recording of a gym workout that was also logged in the app. */
+export function findWatchGym(session, activities = []) {
+  const day = new Date(session.started_at).toDateString();
+  return (
+    activities
+      .filter(
+        (a) =>
+          a.source === "zepp" &&
+          a.activity_type === "gym" &&
+          new Date(a.started_at).toDateString() === day,
+      )
+      .sort((a, b) => b.duration_sec - a.duration_sec)[0] || null
+  );
+}
+
+/** Compare an activity with the user's previous ones of the same sport, in plain words. */
+export function compareToUsual(activity, activities = []) {
+  const start = new Date(activity.started_at).getTime();
+  const previous = activities
+    .filter((a) => {
+      const t = new Date(a.started_at).getTime();
+      return (
+        a.activity_type === activity.activity_type &&
+        a.id !== activity.id &&
+        t < start &&
+        t > start - 120 * DAY_MS &&
+        (a.activity_type === "walking" || isTrainingActivity(a))
+      );
+    })
+    .sort((a, b) => new Date(b.started_at) - new Date(a.started_at))
+    .slice(0, 10);
+  if (previous.length < 3) return null;
+
+  const mean = (nums) => nums.reduce((s, n) => s + n, 0) / nums.length;
+  const minutes = Math.round(
+    (activity.duration_sec - mean(previous.map((a) => a.duration_sec))) / 60,
+  );
+  const parts = [
+    Math.abs(minutes) < 5
+      ? "about your usual length"
+      : `${Math.abs(minutes)} min ${minutes > 0 ? "longer" : "shorter"} than usual`,
+  ];
+
+  const heartRates = previous.map((a) => Number(a.avg_hr)).filter(Boolean);
+  if (activity.avg_hr && heartRates.length >= 3) {
+    const bpm = Math.round(activity.avg_hr - mean(heartRates));
+    parts.push(
+      Math.abs(bpm) < 4
+        ? "at your usual heart rate"
+        : `with heart rate ${Math.abs(bpm)} bpm ${bpm > 0 ? "higher" : "lower"}`,
+    );
+  }
+  const text = parts.join(", ");
+  return {
+    count: previous.length,
+    text: `${text[0].toUpperCase()}${text.slice(1)}.`,
+  };
+}
+
+/** Group the watch's heart rate zones into easy, moderate and hard. */
+export function summarizeEffort(zones = []) {
+  const total = zones.reduce((s, z) => s + z.sec, 0);
+  if (total <= 0) return null;
+
+  const hardFrom = Math.ceil(zones.length / 2) + 1;
+  const group = ([label, members]) => {
+    const sec = members.reduce((s, z) => s + z.sec, 0);
+    const low = members[0].low;
+    const high = members.at(-1).high;
+    return {
+      label,
+      sec,
+      pct: Math.round((sec / total) * 100),
+      range:
+        low == null
+          ? `up to ${high} bpm`
+          : label === "Hard"
+            ? `${low} bpm and above`
+            : `${low}–${high} bpm`,
+    };
+  };
+  const levels = [
+    ["Easy", zones.filter((z) => z.zone <= 2 && z.zone < hardFrom)],
+    ["Moderate", zones.filter((z) => z.zone > 2 && z.zone < hardFrom)],
+    ["Hard", zones.filter((z) => z.zone >= hardFrom)],
+  ]
+    .filter(([, members]) => members.length > 0)
+    .map(group);
+
+  const pctOf = (label) => levels.find((l) => l.label === label)?.pct || 0;
+  const text =
+    pctOf("Hard") >= 40
+      ? "A hard session. Give yourself an easier day if you still feel it tomorrow."
+      : pctOf("Easy") >= 60
+        ? "Mostly easy effort. Good for stamina without much fatigue."
+        : "A solid mix of easy and harder effort.";
+  return { levels, text };
+}
+
+const isTrainingEntry = (e) => e.kind === "gym" || isTrainingActivity(e.raw);
+
+/** Newest-first log entries per week, with walks and tiny rides kept apart in `minor`. */
+export function groupEntriesByWeek(
+  entries,
+  { weekStartsOn = "monday", foldMinor = true, now = new Date() } = {},
+) {
+  const thisWeek = startOfLocalWeek(now, weekStartsOn);
+  const lastWeek = new Date(thisWeek);
+  lastWeek.setDate(lastWeek.getDate() - 7);
+  const short = (d) =>
+    d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  const groups = new Map();
+  for (const e of entries) {
+    const start = startOfLocalWeek(e.started_at, weekStartsOn);
+    const key = start.toDateString();
+    if (!groups.has(key)) {
+      const last = new Date(start);
+      last.setDate(last.getDate() + 6);
+      const label =
+        key === thisWeek.toDateString()
+          ? "This week"
+          : key === lastWeek.toDateString()
+            ? "Last week"
+            : `${short(start)} – ${short(last)}`;
+      groups.set(key, { key, label, main: [], minor: [], minutes: 0 });
+    }
+    const group = groups.get(key);
+    if (foldMinor && !isTrainingEntry(e)) {
+      group.minor.push(e);
+    } else {
+      group.main.push(e);
+      group.minutes += (Number(e.duration_sec) || 0) / 60;
+    }
+  }
+  return [...groups.values()];
+}
+
+/** Full weeks covering one month, with the workouts and sports of each day. */
+export function buildMonthCalendar(
+  entries,
+  month,
+  { weekStartsOn = "monday", now = new Date() } = {},
+) {
+  const byDay = new Map();
+  for (const e of entries.filter(isTrainingEntry)) {
+    const key = new Date(e.started_at).toDateString();
+    const day = byDay.get(key) || { minutes: 0, types: [] };
+    day.minutes += (Number(e.duration_sec) || 0) / 60;
+    if (!day.types.includes(e.type)) day.types.push(e.type);
+    byDay.set(key, day);
+  }
+
+  const { start, end } = getCurrentMonthRange(month);
+  const days = [];
+  const cursor = startOfLocalWeek(start, weekStartsOn);
+  while (cursor < end || days.length % 7 !== 0) {
+    const key = cursor.toDateString();
+    days.push({
+      key,
+      dayNum: cursor.getDate(),
+      inMonth: cursor >= start && cursor < end,
+      isToday: key === new Date(now).toDateString(),
+      minutes: Math.round(byDay.get(key)?.minutes || 0),
+      types: byDay.get(key)?.types || [],
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}
+
+/** Training minutes per sport for the last few weeks, oldest first. */
+export function weeklyMinutesBySport(
+  entries,
+  { weeks = 8, weekStartsOn = "monday", now = new Date() } = {},
+) {
+  const totals = {};
+  const rows = Array.from({ length: weeks }, (_, i) => {
+    const start = startOfLocalWeek(now, weekStartsOn);
+    start.setDate(start.getDate() - (weeks - 1 - i) * 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    const row = {
+      label: start.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      }),
+    };
+    for (const e of entries) {
+      if (!isTrainingEntry(e) || !isWithinRange(e.started_at, start, end))
+        continue;
+      const minutes = Math.round((Number(e.duration_sec) || 0) / 60);
+      row[e.type] = (row[e.type] || 0) + minutes;
+      totals[e.type] = (totals[e.type] || 0) + minutes;
+    }
+    return row;
+  });
+  const types = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
+  return { rows, types };
+}
+
 /**
  * Epley estimated 1RM formula. Returns 0 for invalid inputs.
  */

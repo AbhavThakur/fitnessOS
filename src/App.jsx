@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Home,
@@ -43,6 +49,7 @@ import {
   computeBodyCompDeltas,
   suggestNextTarget,
   dropLoggedWatchGym,
+  getIntervalsId,
 } from "./lib/metrics";
 import { computeReadinessTheme, computeSignals } from "./lib/coach";
 import { AuthScreen } from "./components/AuthScreen";
@@ -51,6 +58,7 @@ import { TodayView } from "./components/TodayView";
 import { TrainView } from "./components/TrainView";
 import { ProgressView } from "./components/ProgressView";
 import { GoalsView } from "./components/GoalsView";
+import { ActivityDetailModal } from "./components/ActivityDetailModal";
 import { ActivityLogModal } from "./components/ActivityLogModal";
 import { BodyScanModal } from "./components/BodyScanModal";
 import { PlateCalcSheet } from "./components/PlateCalcSheet";
@@ -62,6 +70,8 @@ const NAV_ITEMS = [
   { id: "progress", label: "Progress", icon: TrendingUp },
   { id: "goals", label: "Goals", icon: Target },
 ];
+
+const AUTO_SYNC_MS = 5 * 60000;
 
 const EMPTY_STATE = {
   profile: null,
@@ -87,6 +97,14 @@ export function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [tab, setTab] = useState("today");
+  const [progressTab, setProgressTab] = useState("activities");
+  const openTab = (id, progressSection = "activities") => {
+    setProgressTab(progressSection);
+    setTab(id);
+  };
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
 
   // Live phone workout draft (persists across lock/refresh)
   const [activeDraft, setActiveDraft] = useState(() => loadWorkoutDraft());
@@ -97,6 +115,7 @@ export function App() {
     type: "badminton",
     existing: null,
   });
+  const [detailItem, setDetailItem] = useState(null);
   const [scanModal, setScanModal] = useState({
     open: false,
     scanType: "weigh_in",
@@ -230,26 +249,69 @@ export function App() {
     };
   }, [activeUserId, refreshData]);
 
-  // Pull new watch data when the app opens; Settings shows any sync problem in detail
   const loadedUserId = data.profile?.user_id || null;
-  useEffect(() => {
-    if (!loadedUserId) return undefined;
-    let cancelled = false;
-    (async () => {
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const syncBusyRef = useRef(false);
+  const lastCheckRef = useRef(0);
+
+  // Automatic runs stay quiet on failure; the refresh button reports it
+  const syncWatch = useCallback(
+    async ({ manual = false } = {}) => {
+      if (!activeUserId || syncBusyRef.current) return;
+      if (!manual && Date.now() - lastCheckRef.current < AUTO_SYNC_MS) return;
+      syncBusyRef.current = true;
+      lastCheckRef.current = Date.now();
+      setSyncing(true);
       try {
         const status = await intervalsStatus();
-        const age = Date.now() - new Date(status.lastSyncedAt || 0).getTime();
-        if (cancelled || !status.connected || age < 3 * 3600000) return;
-        await intervalsRunSync();
-        if (!cancelled) await refreshData({ id: loadedUserId });
+        let syncedAt = status.lastSyncedAt;
+        const age = Date.now() - new Date(syncedAt || 0).getTime();
+        const shouldSync = status.connected && (manual || age >= AUTO_SYNC_MS);
+        if (shouldSync) syncedAt = (await intervalsRunSync()).lastSyncedAt;
+        setLastSyncedAt(status.connected ? syncedAt : null);
+        if (shouldSync || manual) await refreshData({ id: activeUserId });
       } catch (err) {
-        console.warn("Automatic Intervals.icu sync failed:", err.message);
+        if (manual) {
+          pushToast(`Could not get watch data: ${err.message}`, "error");
+          await refreshData({ id: activeUserId });
+        } else {
+          console.warn("Automatic Intervals.icu sync failed:", err.message);
+        }
+      } finally {
+        syncBusyRef.current = false;
+        setSyncing(false);
       }
-    })();
-    return () => {
-      cancelled = true;
+    },
+    [activeUserId, refreshData, pushToast],
+  );
+
+  // Pull new watch data when the app opens, when it comes back to the front, and while it stays open
+  useEffect(() => {
+    if (!loadedUserId) return undefined;
+    lastCheckRef.current = 0;
+    const check = () => {
+      if (document.visibilityState === "visible") syncWatch();
     };
-  }, [loadedUserId, refreshData]);
+    const first = setTimeout(check, 0);
+    const timer = setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [loadedUserId, syncWatch]);
+
+  const syncLabel = syncing
+    ? "Syncing…"
+    : !health
+      ? "Connecting…"
+      : !health.ok
+        ? "Offline"
+        : lastSyncedAt
+          ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+          : "Refresh";
 
   const activities = useMemo(
     () => dropLoggedWatchGym(data.activities, data.workoutSessions),
@@ -610,7 +672,9 @@ export function App() {
   const handleDeleteActivity = (a) => {
     setConfirmState({
       title: `Delete "${a.title}"?`,
-      message: "This removes the entry permanently.",
+      message: getIntervalsId(a)
+        ? "This removes it from fitnessOS. It stays in Zepp and Intervals.icu."
+        : "This removes the entry permanently.",
       confirmLabel: "Delete",
       onConfirm: async () => {
         setConfirmState(null);
@@ -620,7 +684,14 @@ export function App() {
           activities: prev.activities.filter((x) => x.id !== a.id),
         }));
         try {
-          await deleteActivity(session.user.id, a.id);
+          if (getIntervalsId(a)) {
+            // A deleted row would come back on the next sync, so keep it hidden instead
+            await updateActivity(session.user.id, a.id, {
+              metadata: { ...a.metadata, hidden: true },
+            });
+          } else {
+            await deleteActivity(session.user.id, a.id);
+          }
           pushToast("Activity deleted.", "success");
         } catch (err) {
           setData((prev) => ({ ...prev, activities: prevList }));
@@ -845,18 +916,15 @@ export function App() {
               justifyContent: "space-between",
               cursor: "pointer",
             }}
-            onClick={() => refreshData(session.user)}
-            title="Refresh & verify Supabase connection"
+            onClick={() => syncWatch({ manual: true })}
+            disabled={syncing}
+            title="Get the latest watch data"
           >
             <span className="row" style={{ gap: 6 }}>
               <span className="dot" />
-              {health
-                ? health.ok
-                  ? "Cloud Synced"
-                  : "Sync Issue"
-                : "Connecting…"}
+              {syncLabel}
             </span>
-            <RefreshCw size={12} />
+            <RefreshCw size={12} className={syncing ? "spin" : ""} />
           </button>
         </div>
       </aside>
@@ -880,12 +948,12 @@ export function App() {
             type="button"
             className={`status-pill ${health ? (health.ok ? "ok" : "err") : ""}`}
             style={{ minHeight: 32, cursor: "pointer" }}
-            onClick={() => refreshData(session.user)}
+            onClick={() => syncWatch({ manual: true })}
+            disabled={syncing}
+            aria-label={`${syncLabel}. Get the latest watch data`}
           >
-            <span className="dot" />
-            <span>
-              {health ? (health.ok ? "Synced" : "Offline") : "Connecting…"}
-            </span>
+            <span>{syncLabel}</span>
+            <RefreshCw size={13} className={syncing ? "spin" : ""} />
           </button>
         </header>
 
@@ -927,7 +995,7 @@ export function App() {
                     activities={activities}
                     bodyScans={data.bodyScans}
                     goals={data.goals}
-                    latestTelemetry={latestTelemetry}
+                    telemetry={data.telemetry}
                     signals={signals}
                     weekSummary={weekSummary}
                     monthSummary={monthSummary}
@@ -943,16 +1011,8 @@ export function App() {
                     onOpenBodyScan={(scanType) =>
                       setScanModal({ open: true, scanType })
                     }
-                    onEditActivity={(act) =>
-                      setActivityModal({
-                        open: true,
-                        type: act.activity_type,
-                        existing: act,
-                      })
-                    }
-                    onDeleteSession={handleDeleteSession}
-                    onDeleteActivity={handleDeleteActivity}
-                    onNavigate={setTab}
+                    onOpenDetail={setDetailItem}
+                    onNavigate={openTab}
                     onToast={pushToast}
                   />
                 )}
@@ -981,6 +1041,7 @@ export function App() {
 
                 {tab === "progress" && (
                   <ProgressView
+                    initialTab={progressTab}
                     profile={data.profile}
                     workoutSessions={data.workoutSessions}
                     workoutSets={data.workoutSets}
@@ -990,15 +1051,8 @@ export function App() {
                     onOpenActivityLog={(type) =>
                       setActivityModal({ open: true, type, existing: null })
                     }
-                    onEditActivity={(act) =>
-                      setActivityModal({
-                        open: true,
-                        type: act.activity_type,
-                        existing: act,
-                      })
-                    }
-                    onDeleteActivity={handleDeleteActivity}
-                    onDeleteSession={handleDeleteSession}
+                    telemetry={data.telemetry}
+                    onOpenDetail={setDetailItem}
                     onOpenBodyScan={(scanType) =>
                       setScanModal({ open: true, scanType })
                     }
@@ -1028,7 +1082,10 @@ export function App() {
                     onExportJson={handleExportJson}
                     onSignOut={handleSignOut}
                     onToast={pushToast}
-                    onDataChanged={() => refreshData(session.user)}
+                    onDataChanged={(syncedAt) => {
+                      setLastSyncedAt(syncedAt);
+                      return refreshData(session.user);
+                    }}
                   />
                 )}
               </motion.div>
@@ -1044,8 +1101,15 @@ export function App() {
             key={id}
             type="button"
             className={`mob-tab ${tab === id ? "active" : ""}`}
-            onClick={() => setTab(id)}
+            onClick={() => openTab(id)}
           >
+            {tab === id && (
+              <motion.span
+                layoutId="tab-highlight"
+                className="mob-tab-highlight"
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              />
+            )}
             <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
             <span>{label}</span>
           </button>
@@ -1053,6 +1117,31 @@ export function App() {
       </nav>
 
       {/* Modals */}
+      {detailItem && (
+        <ActivityDetailModal
+          key={detailItem.raw.id}
+          item={detailItem.raw}
+          kind={detailItem.kind}
+          activities={data.activities}
+          workoutSets={data.workoutSets}
+          customTypes={data.profile?.custom_activity_types || []}
+          onEdit={() => {
+            setDetailItem(null);
+            setActivityModal({
+              open: true,
+              type: detailItem.raw.activity_type,
+              existing: detailItem.raw,
+            });
+          }}
+          onDelete={() => {
+            setDetailItem(null);
+            if (detailItem.kind === "gym") handleDeleteSession(detailItem.raw);
+            else handleDeleteActivity(detailItem.raw);
+          }}
+          onClose={() => setDetailItem(null)}
+        />
+      )}
+
       {activityModal.open && (
         <ActivityLogModal
           open

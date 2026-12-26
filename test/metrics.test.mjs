@@ -17,7 +17,119 @@ import {
   calculatePlates,
   isTrainingActivity,
   dropLoggedWatchGym,
+  compareToUsual,
+  findWatchGym,
+  getIntervalsId,
+  groupEntriesByWeek,
+  buildMonthCalendar,
+  weeklyMinutesBySport,
+  summarizeEffort,
 } from "../src/lib/metrics.js";
+
+test("log views: weeks, calendar and sport totals keep tiny rides apart", () => {
+  const entry = (day, type, minutes) => {
+    const raw = {
+      activity_type: type,
+      source: "zepp",
+      started_at: new Date(2026, 11, day, 18).toISOString(),
+      duration_sec: minutes * 60,
+    };
+    return { ...raw, id: `${day}${type}`, kind: "activity", type, raw };
+  };
+  const entries = [
+    entry(26, "badminton", 80),
+    entry(24, "cycling", 4),
+    entry(18, "badminton", 60),
+    entry(2, "badminton", 60),
+  ];
+  const now = new Date(2026, 11, 26, 20);
+
+  const weeks = groupEntriesByWeek(entries, { now });
+  assert.deepEqual(
+    weeks.map((w) => [w.main.length, w.minor.length, w.minutes]),
+    [
+      [1, 1, 80],
+      [1, 0, 60],
+      [1, 0, 60],
+    ],
+  );
+  assert.deepEqual(
+    weeks.slice(0, 2).map((w) => w.label),
+    ["This week", "Last week"],
+  );
+  assert.equal(
+    groupEntriesByWeek(entries, { now, foldMinor: false })[0].minor.length,
+    0,
+  );
+
+  const days = buildMonthCalendar(entries, now, { now });
+  assert.equal(days.length, 35);
+  assert.equal(days[0].dayNum, 30);
+  assert.equal(days[0].inMonth, false);
+  const today = days.find((d) => d.isToday);
+  assert.deepEqual([today.minutes, today.types], [80, ["badminton"]]);
+  assert.deepEqual(days.find((d) => d.inMonth && d.dayNum === 24).types, []);
+
+  const { rows, types } = weeklyMinutesBySport(entries, { now });
+  assert.equal(rows.length, 8);
+  assert.equal(rows.at(-1).badminton, 80);
+  assert.deepEqual(types, ["badminton"]);
+});
+
+const match = (id, day, minutes, avgHr) => ({
+  id,
+  activity_type: "badminton",
+  source: "zepp",
+  started_at: new Date(2026, 11, day, 18).toISOString(),
+  duration_sec: minutes * 60,
+  avg_hr: avgHr,
+});
+
+test("compareToUsual: uses only earlier sessions of the same sport", () => {
+  const past = [match("a", 10, 60, 140), match("b", 12, 60, 140)];
+  const today = match("t", 20, 80, 150);
+  const later = match("z", 24, 60, 140);
+  assert.equal(compareToUsual(today, [...past, later, today]), null);
+
+  const usual = compareToUsual(today, [
+    ...past,
+    match("c", 14, 60, 140),
+    today,
+  ]);
+  assert.equal(usual.count, 3);
+  assert.equal(
+    usual.text,
+    "20 min longer than usual, with heart rate 10 bpm higher.",
+  );
+});
+
+test("summarizeEffort: groups seven watch zones into three levels", () => {
+  assert.equal(summarizeEffort([]), null);
+  const zones = [120, 135, 145, 155, 165, 175, 190].map((high, i, all) => ({
+    zone: i + 1,
+    low: i === 0 ? null : all[i - 1] + 1,
+    high,
+    sec: 600,
+  }));
+  const { levels } = summarizeEffort(zones);
+  assert.deepEqual(
+    levels.map((l) => [l.label, l.range, l.sec]),
+    [
+      ["Easy", "up to 135 bpm", 1200],
+      ["Moderate", "136–155 bpm", 1200],
+      ["Hard", "156 bpm and above", 1800],
+    ],
+  );
+});
+
+test("getIntervalsId & findWatchGym: link rows to their watch recording", () => {
+  assert.equal(getIntervalsId({ external_id: "icu_i55" }), "i55");
+  assert.equal(getIntervalsId({ external_id: null }), null);
+  const gym = { ...match("g", 20, 50, 120), activity_type: "gym" };
+  const log = { started_at: new Date(2026, 11, 20, 19).toISOString() };
+  assert.equal(findWatchGym(log, [match("b", 20, 60, 140), gym]).id, "g");
+  assert.equal(findWatchGym(log, []), null);
+});
 
 test("isTrainingActivity: ignores walks and short watch rides, keeps manual entries", () => {
   const ride = { activity_type: "cycling", source: "zepp", duration_sec: 240 };
