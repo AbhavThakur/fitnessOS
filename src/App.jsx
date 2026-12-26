@@ -1,893 +1,1099 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Sidebar } from "./components/Sidebar";
-import { MobileTopBar } from "./components/MobileTopBar";
-import { RecoveryCard } from "./components/RecoveryCard";
-import { BiometricsCard } from "./components/BiometricsCard";
-import { GymDashboard } from "./components/GymDashboard";
-import { BadmintonDashboard } from "./components/BadmintonDashboard";
-import { RunningDashboard } from "./components/RunningDashboard";
-import { PlateCalculatorTool } from "./components/PlateCalculatorTool";
-import { WatchSyncModal } from "./components/WatchSyncModal";
-import { WorkoutCharts } from "./components/WorkoutCharts";
-import { CouplesComparisonView } from "./components/CouplesComparisonView";
-import { MobileBottomNav } from "./components/MobileBottomNav";
-import { ReadinessCoachBanner } from "./components/ReadinessCoachBanner";
-import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
-import { PinLockOverlay } from "./components/PinLockOverlay";
-import { isAppLocked, lockApp } from "./lib/security";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  computeStreakDays,
-  computeRecoveryModel,
-  computePersonalRecords,
-} from "./lib/metrics";
-import { getExerciseDetails } from "./data/exerciseLibrary";
+  Home,
+  Dumbbell,
+  TrendingUp,
+  Target,
+  Zap,
+  RefreshCw,
+} from "lucide-react";
 import {
-  getLocalStore,
-  saveLocalStore,
-  getCloudConfig,
-  getActiveProfileId,
-  saveActiveProfileId,
-  fetchLiveSupabaseData,
-  syncRoutinesToCloud,
-  deleteCloudSession,
+  getSupabase,
+  checkConnectionHealth,
+  ensureUserSeeded,
+  completeUserOnboarding,
+  fetchAllUserData,
+  updateUserProfile,
+  createExercise,
+  createRoutine,
+  updateRoutine,
+  deleteRoutine,
+  saveWorkoutSession,
+  deleteWorkoutSession,
+  createActivity,
+  updateActivity,
+  deleteActivity,
+  createBodyScan,
+  deleteBodyScan,
+  createGoal,
+  updateGoal,
+  deleteGoal,
+  saveWorkoutDraft,
+  loadWorkoutDraft,
+  clearWorkoutDraft,
+  intervalsStatus,
+  intervalsRunSync,
 } from "./lib/supabase";
+import {
+  getCurrentWeekRange,
+  getCurrentMonthRange,
+  summarizeWindow,
+  computeExerciseRecords,
+  computeBodyCompDeltas,
+  suggestNextTarget,
+  dropLoggedWatchGym,
+} from "./lib/metrics";
+import { computeReadinessTheme, computeSignals } from "./lib/coach";
+import { AuthScreen } from "./components/AuthScreen";
+import { OnboardingWizard } from "./components/OnboardingWizard";
+import { TodayView } from "./components/TodayView";
+import { TrainView } from "./components/TrainView";
+import { ProgressView } from "./components/ProgressView";
+import { GoalsView } from "./components/GoalsView";
+import { ActivityLogModal } from "./components/ActivityLogModal";
+import { BodyScanModal } from "./components/BodyScanModal";
+import { PlateCalcSheet } from "./components/PlateCalcSheet";
+import { ToastStack, ConfirmModal } from "./components/Toast";
+
+const NAV_ITEMS = [
+  { id: "today", label: "Today", icon: Home },
+  { id: "train", label: "Train", icon: Dumbbell },
+  { id: "progress", label: "Progress", icon: TrendingUp },
+  { id: "goals", label: "Goals", icon: Target },
+];
+
+const EMPTY_STATE = {
+  profile: null,
+  exercises: [],
+  routines: [],
+  workoutSessions: [],
+  workoutSets: [],
+  activities: [],
+  bodyScans: [],
+  goals: [],
+  telemetry: [],
+};
 
 export function App() {
-  const [activeTab, setActiveTab] = useState("overview");
-  const [activeProfileId, setActiveProfileId] = useState(getActiveProfileId());
-  const [data, setData] = useState(getLocalStore());
-  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [cloudConnected, setCloudConnected] = useState(
-    getCloudConfig().connected,
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(() => !getSupabase());
+  const [health, setHealth] = useState(() =>
+    getSupabase()
+      ? null
+      : { ok: false, reason: "not_configured", message: "Not configured" },
   );
-  const [isLocked, setIsLocked] = useState(isAppLocked());
-  const [expandedActivityId, setExpandedActivityId] = useState(null);
-  const [routineSyncStatus, setRoutineSyncStatus] = useState(null);
-  // Profiles whose routines have local edits not yet confirmed by the cloud.
-  // The poll must not overwrite these or the athlete's edit silently vanishes.
-  const dirtyRoutineProfilesRef = useRef(new Set());
+  const [data, setData] = useState(EMPTY_STATE);
+  const [loadingData, setLoadingData] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [tab, setTab] = useState("today");
 
-  useEffect(() => {
-    saveLocalStore(data);
-  }, [data]);
+  // Live phone workout draft (persists across lock/refresh)
+  const [activeDraft, setActiveDraft] = useState(() => loadWorkoutDraft());
 
-  useEffect(() => {
-    saveActiveProfileId(activeProfileId);
-  }, [activeProfileId]);
+  // Modals & sheets
+  const [activityModal, setActivityModal] = useState({
+    open: false,
+    type: "badminton",
+    existing: null,
+  });
+  const [scanModal, setScanModal] = useState({
+    open: false,
+    scanType: "weigh_in",
+  });
+  const [plateModal, setPlateModal] = useState({ open: false, weight: 60 });
+  const [confirmState, setConfirmState] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
 
-  // Fetch real-time data from Supabase on mount & poll every 10 seconds
-  useEffect(() => {
-    let mounted = true;
-    const loadData = async () => {
-      try {
-        const cloudData = await fetchLiveSupabaseData();
-        if (!mounted || !cloudData) return;
-        setData((prev) => {
-          const nextProfiles = { ...prev.profiles };
-          // Battery always mirrors the cloud: the latest synced telemetry, or null
-          // when that athlete has never synced (never invent a percentage).
-          if (cloudData.liveBattery) {
-            if (nextProfiles.primary) {
-              nextProfiles.primary = {
-                ...nextProfiles.primary,
-                battery: cloudData.liveBattery.primary ?? null,
-              };
-            }
-            if (nextProfiles.partner) {
-              nextProfiles.partner = {
-                ...nextProfiles.partner,
-                battery: cloudData.liveBattery.partner ?? null,
-              };
-            }
-          }
-          if (cloudData.biometrics) {
-            if (nextProfiles.primary && cloudData.biometrics.primary) {
-              nextProfiles.primary = {
-                ...nextProfiles.primary,
-                biometrics: cloudData.biometrics.primary,
-              };
-            }
-            if (nextProfiles.partner && cloudData.biometrics.partner) {
-              nextProfiles.partner = {
-                ...nextProfiles.partner,
-                biometrics: cloudData.biometrics.partner,
-              };
-            }
-          }
-          if (cloudData.athleteNames) {
-            if (cloudData.athleteNames.primary && nextProfiles.primary) {
-              nextProfiles.primary = {
-                ...nextProfiles.primary,
-                name: cloudData.athleteNames.primary,
-                shortName: cloudData.athleteNames.primary.split(" ")[0],
-              };
-            }
-            if (cloudData.athleteNames.partner && nextProfiles.partner) {
-              nextProfiles.partner = {
-                ...nextProfiles.partner,
-                name: cloudData.athleteNames.partner,
-                shortName: cloudData.athleteNames.partner.split(" ")[0],
-              };
-            }
-          }
-          // Cloud is the source of truth for routines, EXCEPT for a profile
-          // with a pending local edit that hasn't been confirmed by the cloud yet.
-          const dirty = dirtyRoutineProfilesRef.current;
-          const cloudRoutines = cloudData.routines || [];
-          const mergedRoutines =
-            cloudRoutines.length > 0
-              ? [
-                  ...cloudRoutines.filter((r) => !dirty.has(r.profileId)),
-                  ...prev.routines.filter((r) => dirty.has(r.profileId)),
-                ]
-              : prev.routines;
-
-          return {
-            ...prev,
-            profiles: nextProfiles,
-            workoutLogs: cloudData.workoutLogs ?? prev.workoutLogs,
-            badmintonMatches:
-              cloudData.badmintonMatches ?? prev.badmintonMatches,
-            runningSessions: cloudData.runningSessions ?? prev.runningSessions,
-            routines: mergedRoutines,
-            prs: cloudData.prs ?? [],
-          };
-        });
-      } catch (err) {
-        console.warn("Live fetch error:", err);
-      }
-    };
-
-    loadData();
-    const interval = setInterval(loadData, 10000);
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
+  const pushToast = useCallback((message, type = "info") => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
   }, []);
 
-  const handleSelectProfile = (pId) => {
-    if (pId === "comparison") {
-      setActiveProfileId("comparison");
-      setActiveTab("comparison");
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Persist active workout draft locally whenever it changes
+  useEffect(() => {
+    if (activeDraft) {
+      saveWorkoutDraft(activeDraft);
     } else {
-      setActiveProfileId(pId);
-      if (activeTab === "comparison") {
-        setActiveTab("overview");
+      clearWorkoutDraft();
+    }
+  }, [activeDraft]);
+
+  // Android Chrome PWA install prompt capture
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice.outcome === "accepted") {
+      pushToast("fitnessOS installed on your home screen!", "success");
+    }
+    setInstallPromptEvent(null);
+  };
+
+  // Real DB health check
+  const runHealthCheck = useCallback(async () => {
+    const res = await checkConnectionHealth();
+    setHealth(res);
+    return res;
+  }, []);
+
+  // Bootstrap Supabase Auth session
+  useEffect(() => {
+    let active = true;
+    const supabase = getSupabase();
+    if (!supabase) return undefined;
+
+    checkConnectionHealth().then((res) => {
+      if (active) setHealth(res);
+    });
+    supabase.auth.getSession().then(({ data: { session: s } }) => {
+      if (!active) return;
+      setSession(s);
+      setAuthReady(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => {
+      if (!active) return;
+      setSession(s);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [runHealthCheck]);
+
+  // Seed & load user data on sign-in
+  const refreshData = useCallback(
+    async (user) => {
+      if (!user?.id) return;
+      setLoadingData(true);
+      try {
+        const existing = await ensureUserSeeded(user);
+        if (!existing?.onboarding_completed) {
+          setNeedsOnboarding(true);
+          setHealth({ ok: true, checkedAt: Date.now() });
+          return;
+        }
+        setNeedsOnboarding(false);
+        const loaded = await fetchAllUserData(user.id);
+        setData(loaded);
+        setHealth({ ok: true, checkedAt: Date.now() });
+      } catch (err) {
+        const msg = err.message || "Could not load your data.";
+        if (err.code === "42P01" || /relation .* does not exist/i.test(msg)) {
+          setHealth({
+            ok: false,
+            reason: "schema_missing",
+            message: "Run 001_clean_v2_schema.sql in Supabase SQL Editor.",
+          });
+        } else {
+          setHealth({ ok: false, reason: "query_error", message: msg });
+        }
+        pushToast(msg, "error");
+      } finally {
+        setLoadingData(false);
       }
+    },
+    [pushToast],
+  );
+
+  // Keyed on id: supabase-js emits a new user object on every tab focus and token refresh
+  const activeUserId = session?.user?.id || null;
+  useEffect(() => {
+    if (!activeUserId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) refreshData({ id: activeUserId });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId, refreshData]);
+
+  // Pull new watch data when the app opens; Settings shows any sync problem in detail
+  const loadedUserId = data.profile?.user_id || null;
+  useEffect(() => {
+    if (!loadedUserId) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const status = await intervalsStatus();
+        const age = Date.now() - new Date(status.lastSyncedAt || 0).getTime();
+        if (cancelled || !status.connected || age < 3 * 3600000) return;
+        await intervalsRunSync();
+        if (!cancelled) await refreshData({ id: loadedUserId });
+      } catch (err) {
+        console.warn("Automatic Intervals.icu sync failed:", err.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadedUserId, refreshData]);
+
+  const activities = useMemo(
+    () => dropLoggedWatchGym(data.activities, data.workoutSessions),
+    [data.activities, data.workoutSessions],
+  );
+  const latestTelemetry = data.telemetry[0] || null;
+
+  // Derived real date-window metrics
+  const weekStartsOn = data.profile?.week_starts_on || "monday";
+  const weekSummary = useMemo(() => {
+    const { start, end } = getCurrentWeekRange(new Date(), weekStartsOn);
+    return summarizeWindow({
+      workoutSessions: data.workoutSessions,
+      activities,
+      start,
+      end,
+    });
+  }, [data.workoutSessions, activities, weekStartsOn]);
+
+  const monthSummary = useMemo(() => {
+    const { start, end } = getCurrentMonthRange(new Date());
+    return summarizeWindow({
+      workoutSessions: data.workoutSessions,
+      activities,
+      start,
+      end,
+    });
+  }, [data.workoutSessions, activities]);
+
+  const exerciseRecords = useMemo(
+    () => computeExerciseRecords(data.workoutSets),
+    [data.workoutSets],
+  );
+  const { latest: latestBodyScan } = useMemo(
+    () => computeBodyCompDeltas(data.bodyScans),
+    [data.bodyScans],
+  );
+  const signals = useMemo(
+    () =>
+      computeSignals({
+        telemetry: data.telemetry,
+        workoutSessions: data.workoutSessions,
+        activities,
+      }),
+    [data.telemetry, data.workoutSessions, activities],
+  );
+  const readiness = useMemo(
+    () =>
+      computeReadinessTheme({
+        latestTelemetry,
+        recentActivities: activities,
+        workoutSessions: data.workoutSessions,
+        weekSummary,
+        signals,
+      }),
+    [latestTelemetry, activities, data.workoutSessions, weekSummary, signals],
+  );
+
+  const handleCompleteOnboarding = async (config) => {
+    try {
+      await completeUserOnboarding(session.user, config);
+      setNeedsOnboarding(false);
+      await refreshData(session.user);
+      pushToast("Welcome to fitnessOS!", "success");
+    } catch (err) {
+      pushToast(`Setup failed: ${err.message}`, "error");
     }
   };
 
-  // Active athlete profile resolution
-  const currentProfileKey =
-    activeProfileId === "comparison" ? "primary" : activeProfileId;
-  const currentProfile = data.profiles?.[currentProfileKey] || {
-    name: "Athlete",
-    device: "Amazfit T-Rex 3",
-  };
-
-  // Pure real athlete data from Supabase & Amazfit watch
-  const profileWorkouts = data.workoutLogs.filter(
-    (w) => !w.profileId || w.profileId === currentProfileKey,
-  );
-  const profileBadminton = data.badmintonMatches.filter(
-    (b) => !b.profileId || b.profileId === currentProfileKey,
-  );
-  const profileRuns = data.runningSessions.filter(
-    (r) => !r.profileId || r.profileId === currentProfileKey,
-  );
-
-  const profileRoutines = (data.routines || []).filter(
-    (rt) => !rt.profileId || rt.profileId === currentProfileKey,
-  );
-  const profilePrs = (data.prs || []).filter(
-    (p) => !p.profileId || p.profileId === currentProfileKey,
-  );
-  // The watch does not yet write to the `prs` table, so derive PRs client-side
-  // from real completed_sets rather than leaving this card permanently empty.
-  const derivedPrs =
-    profilePrs.length > 0
-      ? profilePrs
-      : computePersonalRecords(profileWorkouts, getExerciseDetails).map(
-          (pr) => ({
-            ...pr,
-            unit: currentProfile.weightUnit || "kg",
-          }),
-        );
-
-  // Handlers for data updates
-  const handleUpdateRoutines = (newRoutines) => {
-    const profileKey = currentProfileKey;
-    const tagged = newRoutines.map((r) => ({ ...r, profileId: profileKey }));
-
-    // Mark dirty BEFORE the state update so a poll landing mid-save can't clobber it.
-    dirtyRoutineProfilesRef.current.add(profileKey);
+  const handleToggleHabit = async (dateKey, habitKey, nextVal) => {
+    const prevHabits = data.profile?.daily_habits || {};
+    const dayObj = { ...(prevHabits[dateKey] || {}), [habitKey]: nextVal };
+    const nextHabits = { ...prevHabits, [dateKey]: dayObj };
     setData((prev) => ({
       ...prev,
-      routines: [
-        ...prev.routines.filter(
-          (r) => r.profileId && r.profileId !== profileKey,
-        ),
-        ...tagged,
-      ],
+      profile: prev.profile
+        ? { ...prev.profile, daily_habits: nextHabits }
+        : prev.profile,
     }));
+    try {
+      await updateUserProfile(session.user.id, { daily_habits: nextHabits });
+    } catch (err) {
+      setData((prev) => ({
+        ...prev,
+        profile: prev.profile
+          ? { ...prev.profile, daily_habits: prevHabits }
+          : prev.profile,
+      }));
+      pushToast(
+        `Could not save habit (run 004_daily_habits.sql): ${err.message}`,
+        "error",
+      );
+    }
+  };
 
-    // Write-through: the cloud is what the watch reads, so an edit that only
-    // lives in this browser's localStorage is not really saved.
-    setRoutineSyncStatus({ type: "pending", text: "Saving to cloud…" });
-    syncRoutinesToCloud(tagged, profileKey).then((res) => {
-      dirtyRoutineProfilesRef.current.delete(profileKey);
-      if (res.success) {
-        setRoutineSyncStatus({
-          type: "success",
-          text: "✓ Saved & synced to watch",
-        });
-        setTimeout(() => setRoutineSyncStatus(null), 3000);
-      } else {
-        setRoutineSyncStatus({
-          type: "error",
-          text: `Saved locally only — cloud sync failed: ${res.error}`,
-        });
-      }
+  // ── Workout Handlers ───────────────────────────────────────────────────
+  const handleStartWorkout = (routine = null) => {
+    if (activeDraft) {
+      setConfirmState({
+        title: "Replace live workout?",
+        message: `"${activeDraft.title}" is still in progress. Starting a new one discards its sets.`,
+        confirmLabel: "Replace",
+        onConfirm: () => {
+          setConfirmState(null);
+          startWorkout(routine);
+        },
+      });
+      return;
+    }
+    startWorkout(routine);
+  };
+
+  const startWorkout = (routine) => {
+    const draftExercises = (routine?.exercises || []).map((ex) => {
+      const matching = data.workoutSets.filter(
+        (s) => s.exercise_slug === ex.slug && !s.is_warmup,
+      );
+      const lastSets =
+        matching.length > 0
+          ? matching.filter((s) => s.session_id === matching[0].session_id)
+          : [];
+      const hint = suggestNextTarget(lastSets, ex.default_reps || 10);
+      const prefillWeight = hint?.weight_kg ?? ex.target_weight ?? 0;
+      const prefillReps = hint?.reps ?? ex.default_reps ?? 10;
+      const setCount = ex.default_sets || 3;
+
+      return {
+        slug: ex.slug,
+        name: ex.name,
+        category: ex.category || "General",
+        tracking_mode: ex.tracking_mode || "weight_reps",
+        default_sets: setCount,
+        default_reps: ex.default_reps || 10,
+        default_rest_sec: ex.default_rest_sec || 90,
+        sets: Array.from({ length: setCount }, () => ({
+          weight_kg: prefillWeight,
+          reps: prefillReps,
+          is_warmup: false,
+          completed: false,
+        })),
+      };
+    });
+
+    setActiveDraft({
+      routine_id: routine?.id || null,
+      title: routine?.title || "Freestyle Workout",
+      started_at: new Date().toISOString(),
+      exercises: draftExercises,
+      notes: "",
+      rest_end_ms: null,
+    });
+    setTab("train");
+  };
+
+  const handleFinishDraft = async (sessionPayload, flatSets) => {
+    if (flatSets.length === 0) {
+      pushToast("Mark at least one set done before finishing.", "error");
+      return;
+    }
+    try {
+      const { session: saved, sets } = await saveWorkoutSession(
+        session.user.id,
+        sessionPayload,
+        flatSets,
+      );
+      setData((prev) => ({
+        ...prev,
+        workoutSessions: [saved, ...prev.workoutSessions],
+        workoutSets: [...sets, ...prev.workoutSets],
+      }));
+      setActiveDraft(null);
+      pushToast(
+        `Saved "${saved.title}" (${saved.working_sets} sets)!`,
+        "success",
+      );
+      setTab("today");
+    } catch (err) {
+      pushToast(`Could not save workout: ${err.message}`, "error");
+    }
+  };
+
+  const handleDiscardDraft = () => {
+    setConfirmState({
+      title: "Discard workout?",
+      message: "All uncompleted sets in this live session will be removed.",
+      confirmLabel: "Discard",
+      onConfirm: () => {
+        setActiveDraft(null);
+        setConfirmState(null);
+        pushToast("Draft discarded.", "info");
+      },
     });
   };
 
-  const handleDeleteSession = async (kind, id) => {
-    const listKey = {
-      gym: "workoutLogs",
-      badminton: "badmintonMatches",
-      running: "runningSessions",
-    }[kind];
-    if (!listKey) return;
+  const handleDeleteSession = (w) => {
+    setConfirmState({
+      title: `Delete "${w.title}"?`,
+      message:
+        "This permanently deletes the workout and its sets from Supabase.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const prevSessions = data.workoutSessions;
+        const prevSets = data.workoutSets;
+        setData((prev) => ({
+          ...prev,
+          workoutSessions: prev.workoutSessions.filter((s) => s.id !== w.id),
+          workoutSets: prev.workoutSets.filter((s) => s.session_id !== w.id),
+        }));
+        try {
+          await deleteWorkoutSession(session.user.id, w.id);
+          pushToast("Workout deleted.", "success");
+        } catch (err) {
+          setData((prev) => ({
+            ...prev,
+            workoutSessions: prevSessions,
+            workoutSets: prevSets,
+          }));
+          pushToast(`Delete failed: ${err.message}`, "error");
+        }
+      },
+    });
+  };
 
-    // Optimistic removal; the next poll confirms against the cloud.
-    setData((prev) => ({
-      ...prev,
-      [listKey]: prev[listKey].filter((s) => s.id !== id),
-    }));
-
-    const res = await deleteCloudSession(kind, id);
-    if (!res.success) {
-      alert(`Could not delete from cloud: ${res.error}`);
+  // ── Routine & Exercise Handlers ────────────────────────────────────────
+  const handleCreateRoutine = async (payload) => {
+    try {
+      const created = await createRoutine(session.user.id, payload);
+      setData((prev) => ({ ...prev, routines: [...prev.routines, created] }));
+      pushToast("Split created.", "success");
+      return created;
+    } catch (err) {
+      pushToast(err.message, "error");
+      return null;
     }
   };
 
-  // Calculate high-level athlete metrics for active profile
-  const totalVolumeKg = profileWorkouts.reduce(
-    (a, c) => a + Number(c.totalVolumeKg || 0),
-    0,
-  );
-  const totalKm = profileRuns.reduce(
-    (a, c) => a + Number(c.distanceKm || 0),
-    0,
-  );
-  const badmintonWins = profileBadminton.filter((m) => m.isWin).length;
+  const handleUpdateRoutine = async (routineId, patch) => {
+    const prevList = data.routines;
+    setData((prev) => ({
+      ...prev,
+      routines: prev.routines.map((r) =>
+        r.id === routineId ? { ...r, ...patch } : r,
+      ),
+    }));
+    try {
+      const updated = await updateRoutine(session.user.id, routineId, patch);
+      setData((prev) => ({
+        ...prev,
+        routines: prev.routines.map((r) => (r.id === routineId ? updated : r)),
+      }));
+    } catch (err) {
+      setData((prev) => ({ ...prev, routines: prevList }));
+      pushToast(`Save failed: ${err.message}`, "error");
+    }
+  };
 
-  // Combined chronological recent activity feed for active profile
-  const combinedActivities = [
-    ...profileWorkouts.map((l) => ({
-      ...l,
-      type: "gym",
-      title: l.routineTitle,
-      sub: `${Number(l.totalVolumeKg).toLocaleString()} kg • ${l.totalSets} sets`,
-    })),
-    ...profileBadminton.map((m) => ({
-      ...m,
-      type: "badminton",
-      title: `Badminton vs ${m.opponent || "Opponent"}`,
-      sub: `Score: ${m.setsWonP1}-${m.setsWonP2} • Peak HR: ${m.peakHr} BPM`,
-    })),
-    ...profileRuns.map((r) => ({
-      ...r,
-      type: "running",
-      title: `${r.distanceKm} km Run`,
-      sub: `Pace: ${r.avgPace}/km • ${r.calories} kcal`,
-    })),
-  ].sort((a, b) => b.date - a.date);
+  const handleDeleteRoutine = (rt) => {
+    setConfirmState({
+      title: `Delete "${rt.title}"?`,
+      message: "Past workouts logged with this split stay intact.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const prevList = data.routines;
+        setData((prev) => ({
+          ...prev,
+          routines: prev.routines.filter((r) => r.id !== rt.id),
+        }));
+        try {
+          await deleteRoutine(session.user.id, rt.id);
+          pushToast("Split deleted.", "success");
+        } catch (err) {
+          setData((prev) => ({ ...prev, routines: prevList }));
+          pushToast(err.message, "error");
+        }
+      },
+    });
+  };
 
-  // Real recovery/streak metrics derived from actual synced sessions, not mock profile fields.
-  const streakDays = computeStreakDays(combinedActivities);
-  const recovery = computeRecoveryModel(
-    combinedActivities,
-    totalVolumeKg,
-    currentProfile.weeklyVolumeTargetKg || 45000,
-  );
+  const handleCreateExercise = async (payload) => {
+    try {
+      const created = await createExercise(session.user.id, payload);
+      setData((prev) => ({ ...prev, exercises: [...prev.exercises, created] }));
+      pushToast(`Added "${created.name}".`, "success");
+      return created;
+    } catch (err) {
+      pushToast(err.message, "error");
+      return null;
+    }
+  };
+
+  // ── Activity Handlers ──────────────────────────────────────────────────
+  const handleSaveActivity = async (payload) => {
+    try {
+      // Save custom activity type definition into profile for reuse
+      if (payload.customTypeLabel) {
+        const currentCustom = data.profile?.custom_activity_types || [];
+        if (!currentCustom.some((c) => c.key === payload.activity_type)) {
+          const nextCustom = [
+            ...currentCustom,
+            {
+              key: payload.activity_type,
+              label: payload.customTypeLabel,
+              emoji: "⚡",
+              color: "#a78bfa",
+              defaultUnit: "sessions",
+              hasDistance: true,
+            },
+          ];
+          const updatedProfile = await updateUserProfile(session.user.id, {
+            custom_activity_types: nextCustom,
+          });
+          setData((prev) => ({ ...prev, profile: updatedProfile }));
+        }
+      }
+
+      if (payload.id) {
+        const updated = await updateActivity(session.user.id, payload.id, {
+          activity_type: payload.activity_type,
+          title: payload.title,
+          started_at: payload.started_at,
+          duration_sec: payload.duration_sec,
+          distance_km: payload.distance_km,
+          elevation_gain_m: payload.elevation_gain_m,
+          calories: payload.calories,
+          avg_hr: payload.avg_hr,
+          peak_hr: payload.peak_hr,
+          effort: payload.effort,
+          notes: payload.notes,
+          metadata: payload.metadata,
+          route_points: payload.route_points,
+          source: payload.source,
+        });
+        setData((prev) => ({
+          ...prev,
+          activities: prev.activities.map((a) =>
+            a.id === updated.id ? updated : a,
+          ),
+        }));
+        pushToast("Activity updated.", "success");
+      } else {
+        const created = await createActivity(session.user.id, payload);
+        setData((prev) => ({
+          ...prev,
+          activities: [created, ...prev.activities].sort(
+            (a, b) => new Date(b.started_at) - new Date(a.started_at),
+          ),
+        }));
+        pushToast(`Logged "${created.title}".`, "success");
+      }
+    } catch (err) {
+      pushToast(`Save failed: ${err.message}`, "error");
+      throw err;
+    }
+  };
+
+  const handleDeleteActivity = (a) => {
+    setConfirmState({
+      title: `Delete "${a.title}"?`,
+      message: "This removes the entry permanently.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const prevList = data.activities;
+        setData((prev) => ({
+          ...prev,
+          activities: prev.activities.filter((x) => x.id !== a.id),
+        }));
+        try {
+          await deleteActivity(session.user.id, a.id);
+          pushToast("Activity deleted.", "success");
+        } catch (err) {
+          setData((prev) => ({ ...prev, activities: prevList }));
+          pushToast(err.message, "error");
+        }
+      },
+    });
+  };
+
+  // ── Body Scan Handlers ─────────────────────────────────────────────────
+  const handleSaveBodyScan = async (payload) => {
+    try {
+      const created = await createBodyScan(session.user.id, payload);
+      setData((prev) => ({
+        ...prev,
+        bodyScans: [created, ...prev.bodyScans].sort(
+          (a, b) => new Date(b.measured_at) - new Date(a.measured_at),
+        ),
+      }));
+      pushToast("Body check-in saved.", "success");
+    } catch (err) {
+      pushToast(err.message, "error");
+      throw err;
+    }
+  };
+
+  const handleDeleteBodyScan = (s) => {
+    setConfirmState({
+      title: "Delete this scan?",
+      message: `Remove the ${s.weight_kg} kg entry from ${new Date(s.measured_at).toLocaleDateString()}?`,
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const prevList = data.bodyScans;
+        setData((prev) => ({
+          ...prev,
+          bodyScans: prev.bodyScans.filter((x) => x.id !== s.id),
+        }));
+        try {
+          await deleteBodyScan(session.user.id, s.id);
+          pushToast("Scan deleted.", "success");
+        } catch (err) {
+          setData((prev) => ({ ...prev, bodyScans: prevList }));
+          pushToast(err.message, "error");
+        }
+      },
+    });
+  };
+
+  // ── Goal Handlers ──────────────────────────────────────────────────────
+  const handleCreateGoal = async (payload) => {
+    try {
+      const created = await createGoal(session.user.id, {
+        ...payload,
+        sort_order: data.goals.length,
+      });
+      setData((prev) => ({ ...prev, goals: [...prev.goals, created] }));
+      pushToast("Goal created.", "success");
+    } catch (err) {
+      pushToast(err.message, "error");
+    }
+  };
+
+  const handleUpdateGoal = async (goalId, patch) => {
+    const prevList = data.goals;
+    setData((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => (g.id === goalId ? { ...g, ...patch } : g)),
+    }));
+    try {
+      const updated = await updateGoal(session.user.id, goalId, patch);
+      setData((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => (g.id === goalId ? updated : g)),
+      }));
+      pushToast("Goal updated.", "success");
+    } catch (err) {
+      setData((prev) => ({ ...prev, goals: prevList }));
+      pushToast(err.message, "error");
+    }
+  };
+
+  const handleDeleteGoal = (g) => {
+    setConfirmState({
+      title: `Delete "${g.title}"?`,
+      message: "You can always add it again later.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const prevList = data.goals;
+        setData((prev) => ({
+          ...prev,
+          goals: prev.goals.filter((x) => x.id !== g.id),
+        }));
+        try {
+          await deleteGoal(session.user.id, g.id);
+          pushToast("Goal deleted.", "success");
+        } catch (err) {
+          setData((prev) => ({ ...prev, goals: prevList }));
+          pushToast(err.message, "error");
+        }
+      },
+    });
+  };
+
+  // ── Profile & Export ───────────────────────────────────────────────────
+  const handleUpdateProfile = async (patch) => {
+    try {
+      const updated = await updateUserProfile(session.user.id, patch);
+      setData((prev) => ({ ...prev, profile: updated }));
+      pushToast("Preferences saved.", "success");
+    } catch (err) {
+      pushToast(err.message, "error");
+    }
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          { exportedAt: new Date().toISOString(), ...data },
+          null,
+          2,
+        ),
+      ],
+      { type: "application/json" },
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fitnessos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast("Exported JSON backup.", "success");
+  };
+
+  const handleSignOut = async () => {
+    const supabase = getSupabase();
+    await supabase?.auth.signOut();
+    setActiveDraft(null);
+    setData(EMPTY_STATE);
+    setSession(null);
+    pushToast("Signed out.", "info");
+  };
+
+  // ── Render Gates ───────────────────────────────────────────────────────
+  if (!authReady) {
+    return (
+      <div className="auth-page">
+        <div className="small muted">Loading fitnessOS…</div>
+      </div>
+    );
+  }
+
+  if (!session?.user) {
+    return (
+      <>
+        <AuthScreen
+          health={health}
+          onConfigured={() => runHealthCheck()}
+          onSignedIn={(s) => setSession(s)}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  if (needsOnboarding) {
+    return (
+      <>
+        <OnboardingWizard
+          user={session.user}
+          onComplete={handleCompleteOnboarding}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   return (
-    <div className="app-shell">
-      {/* Desktop Fixed Left Sidebar */}
-      <Sidebar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        activeProfileId={activeProfileId}
-        onSelectProfile={handleSelectProfile}
-        profiles={data.profiles}
-        cloudConnected={cloudConnected}
-        onOpenSync={() => setIsSyncModalOpen(true)}
-        onOpenProfileSettings={() => setIsProfileModalOpen(true)}
-        onLockApp={() => {
-          lockApp();
-          setIsLocked(true);
-        }}
-      />
+    <div className="app-shell" data-readiness={readiness.mode}>
+      {/* Desktop Sidebar */}
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">
+            <Zap size={18} fill="currentColor" />
+          </div>
+          <div>
+            <div className="brand-name">fitnessOS</div>
+            <div className="brand-sub">Hybrid Athlete</div>
+          </div>
+        </div>
 
-      {/* Mobile Sticky Top Header */}
-      <MobileTopBar
-        activeTab={activeTab}
-        activeProfileId={activeProfileId}
-        onSelectProfile={handleSelectProfile}
-        profiles={data.profiles}
-        cloudConnected={cloudConnected}
-        onOpenSync={() => setIsSyncModalOpen(true)}
-        onOpenProfileSettings={() => setIsProfileModalOpen(true)}
-        onLockApp={() => {
-          lockApp();
-          setIsLocked(true);
-        }}
-      />
-
-      {/* Main Content Area */}
-      <div className="app-layout">
-        <main className="main-content">
-          {activeTab === "overview" && (
-            <div>
-              {/* Athlete Header */}
-              <div style={{ marginBottom: "24px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    flexWrap: "wrap",
-                    gap: "14px",
-                  }}
+        <nav className="sidebar-nav" aria-label="Primary navigation">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`nav-item ${tab === id ? "active" : ""}`}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+              {id === "train" && activeDraft && (
+                <span
+                  className="badge badge-accent"
+                  style={{ marginLeft: "auto" }}
                 >
-                  <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "0.78rem",
-                          fontWeight: "800",
-                          color: "var(--color-primary)",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.08em",
-                        }}
-                      >
-                        AMAZFIT {currentProfile.device?.toUpperCase()} •{" "}
-                        {currentProfile.role?.toUpperCase()}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          background: "rgba(0, 230, 118, 0.15)",
-                          color: "var(--color-success)",
-                          padding: "2px 8px",
-                          borderRadius: "4px",
-                          fontWeight: "700",
-                        }}
-                      >
-                        🔋 {currentProfile.battery ?? "—"}% BATTERY
-                      </span>
-                    </div>
-                    <h1 style={{ marginTop: "2px" }}>
-                      Welcome back, {currentProfile.name}
-                    </h1>
-                    <p style={{ marginTop: "6px", maxWidth: "650px" }}>
-                      Unified multi-sport telemetry: Strength load, badminton
-                      matches, and outdoor runs synced directly from your
-                      Amazfit watch.
-                    </p>
-                  </div>
+                  Live
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
 
-                  {/* Live Watch Status Badge & Edit Names Trigger */}
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "10px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        background: "rgba(0, 230, 118, 0.12)",
-                        padding: "6px 12px",
-                        borderRadius: "10px",
-                        border: "1px solid rgba(0, 230, 118, 0.3)",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          color: "var(--color-success)",
-                          fontWeight: "700",
-                        }}
-                      >
-                        🟢 Live Watch Cloud Active
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setIsProfileModalOpen(true)}
-                      className="btn-secondary btn-sm"
-                      style={{ fontSize: "0.78rem", padding: "6px 14px" }}
-                    >
-                      ✏️ Edit Athlete Names
-                    </button>
-                  </div>
-                </div>
-              </div>
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className={`status-pill ${health ? (health.ok ? "ok" : "err") : ""}`}
+            style={{
+              width: "100%",
+              justifyContent: "space-between",
+              cursor: "pointer",
+            }}
+            onClick={() => refreshData(session.user)}
+            title="Refresh & verify Supabase connection"
+          >
+            <span className="row" style={{ gap: 6 }}>
+              <span className="dot" />
+              {health
+                ? health.ok
+                  ? "Cloud Synced"
+                  : "Sync Issue"
+                : "Connecting…"}
+            </span>
+            <RefreshCw size={12} />
+          </button>
+        </div>
+      </aside>
 
-              {/* Dynamic Readiness Coach & Daily Guidance Banner */}
-              <ReadinessCoachBanner
-                profile={currentProfile}
-                recovery={recovery}
-                totalVolumeKg={totalVolumeKg}
-                weeklyTargetKg={currentProfile.weeklyVolumeTargetKg || 50000}
-                streakDays={streakDays}
-              />
+      {/* Main Content */}
+      <div className="main-wrap">
+        {/* Compact 1-row Mobile Header */}
+        <header className="mobile-topbar">
+          <div className="row" style={{ gap: 8 }}>
+            <div
+              className="brand-mark"
+              style={{ width: 28, height: 28, borderRadius: 8 }}
+            >
+              <Zap size={14} fill="currentColor" />
+            </div>
+            <span className="brand-name" style={{ fontSize: "1rem" }}>
+              fitnessOS
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`status-pill ${health ? (health.ok ? "ok" : "err") : ""}`}
+            style={{ minHeight: 32, cursor: "pointer" }}
+            onClick={() => refreshData(session.user)}
+          >
+            <span className="dot" />
+            <span>
+              {health ? (health.ok ? "Synced" : "Offline") : "Connecting…"}
+            </span>
+          </button>
+        </header>
 
-              {/* Real-time Health & Biometrics Hub (Heart Rate Curve, Sleep Hypnogram, Steps) */}
-              <BiometricsCard
-                profile={currentProfile}
-                biometrics={currentProfile.biometrics}
-              />
-
-              {/* Top Metrics Row */}
-              <div className="metrics-grid">
-                {/* Circular Recovery Card */}
-                <RecoveryCard profile={currentProfile} recovery={recovery} />
-
-                {/* Gym Volume Card */}
-                <div className="glass-card metric-card">
-                  <div className="metric-header">
-                    <span className="metric-title">TOTAL STRENGTH TONNAGE</span>
-                    <span className="metric-icon">🏋️</span>
-                  </div>
-                  <div
-                    className="metric-value"
-                    style={{ color: "var(--color-primary)" }}
-                  >
-                    {totalVolumeKg.toLocaleString()}{" "}
-                    <span style={{ fontSize: "1.1rem" }}>KG</span>
-                  </div>
-                  <div className="metric-subtext">
-                    Across {profileWorkouts.length} Logged Sessions
-                  </div>
-                </div>
-
-                {/* Badminton Matches Card */}
-                <div className="glass-card metric-card">
-                  <div className="metric-header">
-                    <span className="metric-title">BADMINTON COURT RECORD</span>
-                    <span className="metric-icon">🏸</span>
-                  </div>
-                  <div
-                    className="metric-value"
-                    style={{ color: "var(--color-success)" }}
-                  >
-                    {badmintonWins}{" "}
-                    <span style={{ fontSize: "1.1rem" }}>WINS</span>
-                  </div>
-                  <div className="metric-subtext">
-                    {profileBadminton.length} Matches Logged on Watch
-                  </div>
-                </div>
-
-                {/* Running Distance Card */}
-                <div className="glass-card metric-card">
-                  <div className="metric-header">
-                    <span className="metric-title">
-                      OUTDOOR RUNNING DISTANCE
-                    </span>
-                    <span className="metric-icon">🏃</span>
-                  </div>
-                  <div
-                    className="metric-value"
-                    style={{ color: "var(--color-cyan)" }}
-                  >
-                    {totalKm.toFixed(1)}{" "}
-                    <span style={{ fontSize: "1.1rem" }}>KM</span>
-                  </div>
-                  <div className="metric-subtext">
-                    GPS Distance & Heart Rate Tracked
-                  </div>
-                </div>
-              </div>
-
-              {/* Interactive Visual Training Charts (Volume, HR Zones, Muscle Split, Consistency Heatmap) */}
-              <WorkoutCharts
-                workoutLogs={profileWorkouts}
-                runningSessions={profileRuns}
-                badmintonMatches={profileBadminton}
-                profile={currentProfile}
-              />
-
-              {/* Two Column Layout: Recent Unified Feed & Quick Splits */}
-              <div className="dashboard-columns">
-                {/* Left Column: Combined Activity Feed */}
-                <div className="glass-card" style={{ padding: "24px" }}>
-                  <div
-                    className="metric-header"
-                    style={{ marginBottom: "18px" }}
-                  >
-                    <span className="metric-title">
-                      RECENT ATHLETIC SESSIONS
-                    </span>
-                    <span className="metric-icon">⚡</span>
-                  </div>
-
-                  {combinedActivities.length === 0 ? (
-                    <div
-                      style={{
-                        textAlign: "center",
-                        padding: "30px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      No sessions logged yet. Finish a workout, match or run on
-                      your Amazfit watch and tap Sync — it will appear here.
-                    </div>
-                  ) : (
-                    <div>
-                      {combinedActivities.slice(0, 5).map((act) => {
-                        const hasSetDetail =
-                          act.type === "gym" &&
-                          (act.completedSets || []).length > 0;
-                        const isExpanded = expandedActivityId === act.id;
-                        return (
-                          <div
-                            key={act.id}
-                            className="activity-item"
-                            style={{
-                              flexDirection: "column",
-                              alignItems: "stretch",
-                              cursor: hasSetDetail ? "pointer" : "default",
-                            }}
-                            onClick={() =>
-                              hasSetDetail &&
-                              setExpandedActivityId(isExpanded ? null : act.id)
-                            }
-                          >
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "14px",
-                                }}
-                              >
-                                <div
-                                  className={`activity-badge ${
-                                    act.type === "gym"
-                                      ? "badge-gym"
-                                      : act.type === "badminton"
-                                        ? "badge-badminton"
-                                        : "badge-running"
-                                  }`}
-                                >
-                                  {act.type === "gym"
-                                    ? "🏋️"
-                                    : act.type === "badminton"
-                                      ? "🏸"
-                                      : "🏃"}
-                                </div>
-                                <div>
-                                  <div
-                                    style={{
-                                      fontWeight: "700",
-                                      fontSize: "0.95rem",
-                                    }}
-                                  >
-                                    {act.title}
-                                    {hasSetDetail && (
-                                      <span
-                                        style={{
-                                          color: "var(--text-muted)",
-                                          fontWeight: 400,
-                                        }}
-                                      >
-                                        {" "}
-                                        {isExpanded ? "▲" : "▼"}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: "0.78rem",
-                                      color: "var(--text-secondary)",
-                                    }}
-                                  >
-                                    {act.sub}
-                                  </div>
-                                </div>
-                              </div>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "12px",
-                                }}
-                              >
-                                <div style={{ textAlign: "right" }}>
-                                  <div
-                                    style={{
-                                      fontSize: "0.75rem",
-                                      color: "var(--text-muted)",
-                                    }}
-                                  >
-                                    {new Date(act.date).toLocaleDateString(
-                                      undefined,
-                                      { month: "short", day: "numeric" },
-                                    )}
-                                    {" · "}
-                                    {new Date(act.date).toLocaleTimeString(
-                                      undefined,
-                                      { hour: "2-digit", minute: "2-digit" },
-                                    )}
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: "0.7rem",
-                                      color: "var(--color-success)",
-                                      fontWeight: "600",
-                                    }}
-                                  >
-                                    ✓ Synced
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  title="Delete this session from the cloud"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (
-                                      confirm(
-                                        `Delete "${act.title}"? This removes it from the cloud for all devices.`,
-                                      )
-                                    ) {
-                                      handleDeleteSession(act.type, act.id);
-                                    }
-                                  }}
-                                  style={{
-                                    background: "transparent",
-                                    border: "1px solid var(--border-subtle)",
-                                    borderRadius: "8px",
-                                    color: "var(--text-muted)",
-                                    cursor: "pointer",
-                                    padding: "6px 8px",
-                                    fontSize: "0.8rem",
-                                    lineHeight: 1,
-                                  }}
-                                >
-                                  🗑
-                                </button>
-                              </div>
-                            </div>
-
-                            {isExpanded && (
-                              <div
-                                style={{
-                                  marginTop: "10px",
-                                  paddingTop: "10px",
-                                  borderTop: "1px solid var(--border-subtle)",
-                                  display: "flex",
-                                  flexDirection: "column",
-                                  gap: "4px",
-                                }}
-                              >
-                                {act.completedSets.map((set, i) => (
-                                  <div
-                                    key={i}
-                                    style={{
-                                      display: "flex",
-                                      justifyContent: "space-between",
-                                      fontSize: "0.78rem",
-                                      color: "var(--text-secondary)",
-                                    }}
-                                  >
-                                    <span>
-                                      {getExerciseDetails(set.exerciseId)
-                                        ?.name || set.exerciseId}{" "}
-                                      · Set {set.setNumber || i + 1}
-                                    </span>
-                                    <span style={{ fontWeight: 600 }}>
-                                      {set.weight} kg × {set.reps}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Right Column: Custom Routines Quick Card */}
-                <div className="glass-card" style={{ padding: "24px" }}>
-                  <div
-                    className="metric-header"
-                    style={{ marginBottom: "18px" }}
-                  >
-                    <span className="metric-title">ATHLETE WORKOUT SPLITS</span>
-                    <span className="metric-icon">📋</span>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "12px",
-                    }}
-                  >
-                    {profileRoutines.map((routine) => (
-                      <div
-                        key={routine.id}
-                        style={{
-                          padding: "14px 16px",
-                          borderRadius: "var(--radius-md)",
-                          background: "rgba(255, 255, 255, 0.03)",
-                          border: "1px solid var(--border-subtle)",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                        }}
-                      >
-                        <div>
-                          <div
-                            style={{ fontWeight: "700", fontSize: "0.9rem" }}
-                          >
-                            {routine.title}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "0.75rem",
-                              color: "var(--text-secondary)",
-                            }}
-                          >
-                            {routine.subtitle ||
-                              `${routine.exercises.length} Exercises`}
-                          </div>
-                        </div>
-                        <button
-                          className="btn-secondary btn-sm"
-                          onClick={() => setActiveTab("gym")}
-                          style={{ padding: "4px 10px", fontSize: "0.75rem" }}
-                        >
-                          View
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <button
-                    className="btn-primary"
-                    onClick={() => setActiveTab("gym")}
-                    style={{
-                      width: "100%",
-                      marginTop: "18px",
-                      padding: "12px",
-                    }}
-                  >
-                    Manage Routine Splits in Gym Studio →
-                  </button>
-                </div>
-              </div>
+        <main className="main-content">
+          {health && !health.ok && (
+            <div className="banner error" style={{ marginBottom: 16 }}>
+              <span>
+                {health.message || "Database connection unavailable."}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => refreshData(session.user)}
+              >
+                Retry
+              </button>
             </div>
           )}
 
-          {/* Couples Rivalry Mode */}
-          {activeTab === "comparison" && <CouplesComparisonView data={data} />}
+          {!data.profile && (loadingData || health?.ok !== false) ? (
+            <div className="card" style={{ textAlign: "center", padding: 40 }}>
+              <div className="small muted">Syncing your account…</div>
+            </div>
+          ) : (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {tab === "today" && (
+                  <TodayView
+                    profile={data.profile}
+                    routines={data.routines}
+                    workoutSessions={data.workoutSessions}
+                    workoutSets={data.workoutSets}
+                    activities={activities}
+                    bodyScans={data.bodyScans}
+                    goals={data.goals}
+                    latestTelemetry={latestTelemetry}
+                    signals={signals}
+                    weekSummary={weekSummary}
+                    monthSummary={monthSummary}
+                    exerciseRecords={exerciseRecords}
+                    readiness={readiness}
+                    hasActiveDraft={Boolean(activeDraft)}
+                    onStartWorkout={handleStartWorkout}
+                    onResumeWorkout={() => setTab("train")}
+                    onToggleHabit={handleToggleHabit}
+                    onOpenActivityLog={(type) =>
+                      setActivityModal({ open: true, type, existing: null })
+                    }
+                    onOpenBodyScan={(scanType) =>
+                      setScanModal({ open: true, scanType })
+                    }
+                    onEditActivity={(act) =>
+                      setActivityModal({
+                        open: true,
+                        type: act.activity_type,
+                        existing: act,
+                      })
+                    }
+                    onDeleteSession={handleDeleteSession}
+                    onDeleteActivity={handleDeleteActivity}
+                    onNavigate={setTab}
+                    onToast={pushToast}
+                  />
+                )}
 
-          {/* Gym Studio Tab */}
-          {activeTab === "gym" && (
-            <>
-              {routineSyncStatus && (
-                <div
-                  role="status"
-                  style={{
-                    marginBottom: "16px",
-                    padding: "10px 16px",
-                    borderRadius: "var(--radius-md)",
-                    fontSize: "0.85rem",
-                    fontWeight: 600,
-                    border: "1px solid",
-                    borderColor:
-                      routineSyncStatus.type === "error"
-                        ? "rgba(255, 61, 0, 0.4)"
-                        : routineSyncStatus.type === "success"
-                          ? "rgba(0, 230, 118, 0.4)"
-                          : "var(--border-subtle)",
-                    background:
-                      routineSyncStatus.type === "error"
-                        ? "rgba(255, 61, 0, 0.08)"
-                        : routineSyncStatus.type === "success"
-                          ? "rgba(0, 230, 118, 0.08)"
-                          : "rgba(255,255,255,0.03)",
-                    color:
-                      routineSyncStatus.type === "error"
-                        ? "#ff6e40"
-                        : routineSyncStatus.type === "success"
-                          ? "var(--color-success)"
-                          : "var(--text-secondary)",
-                  }}
-                >
-                  {routineSyncStatus.text}
-                </div>
-              )}
-              <GymDashboard
-                routines={profileRoutines}
-                workoutLogs={profileWorkouts}
-                onUpdateRoutines={handleUpdateRoutines}
-                prs={derivedPrs}
-                onOpenPlateCalc={() => setActiveTab("plates")}
-                profileId={currentProfileKey}
-              />
-            </>
+                {tab === "train" && (
+                  <TrainView
+                    key={activeDraft?.started_at || "idle"}
+                    routines={data.routines}
+                    exercises={data.exercises}
+                    workoutSets={data.workoutSets}
+                    exerciseRecords={exerciseRecords}
+                    activeDraft={activeDraft}
+                    onStartWorkout={handleStartWorkout}
+                    onUpdateDraft={setActiveDraft}
+                    onFinishDraft={handleFinishDraft}
+                    onDiscardDraft={handleDiscardDraft}
+                    onCreateRoutine={handleCreateRoutine}
+                    onUpdateRoutine={handleUpdateRoutine}
+                    onDeleteRoutine={handleDeleteRoutine}
+                    onCreateExercise={handleCreateExercise}
+                    onOpenPlateCalc={(w) =>
+                      setPlateModal({ open: true, weight: w })
+                    }
+                  />
+                )}
+
+                {tab === "progress" && (
+                  <ProgressView
+                    profile={data.profile}
+                    workoutSessions={data.workoutSessions}
+                    workoutSets={data.workoutSets}
+                    activities={activities}
+                    bodyScans={data.bodyScans}
+                    signals={signals}
+                    onOpenActivityLog={(type) =>
+                      setActivityModal({ open: true, type, existing: null })
+                    }
+                    onEditActivity={(act) =>
+                      setActivityModal({
+                        open: true,
+                        type: act.activity_type,
+                        existing: act,
+                      })
+                    }
+                    onDeleteActivity={handleDeleteActivity}
+                    onDeleteSession={handleDeleteSession}
+                    onOpenBodyScan={(scanType) =>
+                      setScanModal({ open: true, scanType })
+                    }
+                    onDeleteBodyScan={handleDeleteBodyScan}
+                  />
+                )}
+
+                {tab === "goals" && (
+                  <GoalsView
+                    key={data.profile?.user_id || "goals"}
+                    profile={data.profile}
+                    userEmail={session.user.email}
+                    goals={data.goals}
+                    exercises={data.exercises}
+                    weekSummary={weekSummary}
+                    monthSummary={monthSummary}
+                    latestBodyScan={latestBodyScan}
+                    exerciseRecords={exerciseRecords}
+                    health={health}
+                    installPromptEvent={installPromptEvent}
+                    onInstallPwa={handleInstallPwa}
+                    onCreateGoal={handleCreateGoal}
+                    onUpdateGoal={handleUpdateGoal}
+                    onDeleteGoal={handleDeleteGoal}
+                    onUpdateProfile={handleUpdateProfile}
+                    onCheckHealth={runHealthCheck}
+                    onExportJson={handleExportJson}
+                    onSignOut={handleSignOut}
+                    onToast={pushToast}
+                    onDataChanged={() => refreshData(session.user)}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           )}
-
-          {/* Badminton Tab */}
-          {activeTab === "badminton" && (
-            <BadmintonDashboard
-              matches={profileBadminton}
-              onDeleteMatch={(id) => handleDeleteSession("badminton", id)}
-            />
-          )}
-
-          {/* Running Tab */}
-          {activeTab === "running" && (
-            <RunningDashboard
-              runs={profileRuns}
-              onDeleteRun={(id) => handleDeleteSession("running", id)}
-              weeklyGoalKm={currentProfile.weeklyDistanceTargetKm || 20}
-            />
-          )}
-
-          {/* Plate Math Tab */}
-          {activeTab === "plates" && <PlateCalculatorTool />}
         </main>
       </div>
 
-      {/* Mobile Bottom Sticky Navigation */}
-      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      {/* Frosted Mobile Bottom Navigation (4 crisp tabs) */}
+      <nav className="mobile-bottom-nav" aria-label="Bottom navigation">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={`mob-tab ${tab === id ? "active" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
-      {/* Sync & Settings Modal */}
-      <WatchSyncModal
-        isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
-        onSaveConfig={setCloudConnected}
+      {/* Modals */}
+      {activityModal.open && (
+        <ActivityLogModal
+          open
+          initialType={activityModal.type}
+          customTypes={data.profile?.custom_activity_types || []}
+          existingActivity={activityModal.existing}
+          onSave={handleSaveActivity}
+          onClose={() =>
+            setActivityModal({ open: false, type: "badminton", existing: null })
+          }
+        />
+      )}
+
+      {scanModal.open && (
+        <BodyScanModal
+          open
+          initialScanType={scanModal.scanType}
+          onSave={handleSaveBodyScan}
+          onClose={() => setScanModal({ open: false, scanType: "weigh_in" })}
+        />
+      )}
+
+      {plateModal.open && (
+        <PlateCalcSheet
+          key={plateModal.weight}
+          open
+          initialWeight={plateModal.weight}
+          onClose={() => setPlateModal({ open: false, weight: 60 })}
+        />
+      )}
+
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        onConfirm={confirmState?.onConfirm}
+        onCancel={() => setConfirmState(null)}
       />
 
-      {/* Athlete Names & Profiles Modal */}
-      <ProfileSettingsModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        profiles={data.profiles}
-        onUpdateProfiles={(updated) =>
-          setData((prev) => ({ ...prev, profiles: updated }))
-        }
-      />
-
-      {/* 4-Digit Athlete PIN Lock Screen */}
-      {isLocked && <PinLockOverlay onUnlocked={() => setIsLocked(false)} />}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

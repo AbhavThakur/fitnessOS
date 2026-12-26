@@ -1,0 +1,9 @@
+{
+  "name": "fitnessos-zepp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal headless Zepp OS 3.5+ telemetry bridge for fitnessOS V2 (Amazfit T-Rex 3)",
+  "dependencies": {
+    "@zeppos/zml": "^3.0.0"
+  }
+}

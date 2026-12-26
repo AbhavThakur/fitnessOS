@@ -1,0 +1,60 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1094821,
+    "appName": "fitnessOS Sync",
+    "appType": "app",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "fitnessOS",
+    "description": "Headless telemetry sync bridge for Amazfit T-Rex 3 -> fitnessOS"
+  },
+  "permissions": [
+    "data:user.hd.heart_rate",
+    "data:user.hd.sleep",
+    "data:user.hd.step",
+    "data:user.hd.workout",
+    "device:os.alarm",
+    "device:os.local_storage"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "3.6",
+      "minVersion": "3.0"
+    }
+  },
+  "targets": {
+    "trex-3": {
+      "module": {
+        "page": {
+          "pages": ["page/index"]
+        },
+        "app-service": {
+          "services": ["app-service/sync"]
+        },
+        "app-side": {
+          "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
+        }
+      },
+      "platforms": [
+        {
+          "st": "r"
+        }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "en-US": {
+      "appName": "fitnessOS Sync"
+    }
+  },
+  "defaultLanguage": "en-US"
+}

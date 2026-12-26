@@ -1,489 +1,948 @@
 /**
- * Supabase Client & Local Persistence Bridge
- * Multi-Athlete Cloud Sync (Husband & Wife Amazfit Wearables) with Offline Resilience
+ * fitnessOS V2 — Supabase Auth + Owner-Scoped Data Layer
+ *
+ * Every table in V2 has Row Level Security (RLS) enabled and scoped to auth.uid().
+ * No fake fallback numbers, no silent write swallowing, no client-side PIN theater.
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { DEFAULT_WATCH_SPLITS } from "../data/exerciseLibrary.js";
+import { DEFAULT_EXERCISES, DEFAULT_ROUTINES } from "../data/defaults.js";
 
-const STORAGE_KEY_CONFIG = "ironpulse_cloud_config";
-const STORAGE_KEY_LOCAL_DATA = "ironpulse_web_data";
-const STORAGE_KEY_ACTIVE_PROFILE = "ironpulse_active_profile";
-let supabaseInstance = null;
+const CONFIG_STORAGE_KEY = "fitnessos_supabase_config";
+const DRAFT_STORAGE_KEY = "fitnessos_active_workout_draft";
 
-export function getCloudConfig() {
-  const saved = localStorage.getItem(STORAGE_KEY_CONFIG);
-  if (saved) {
-    try {
-      return JSON.parse(saved);
-    } catch {
-      // ignore parse error
-    }
+let cachedClient = null;
+let cachedKey = "";
+
+export function getSupabaseConfig() {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL || "";
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+
+  if (envUrl && envKey) {
+    return { url: envUrl.trim(), anonKey: envKey.trim(), source: "env" };
   }
-  const defaultUrl = import.meta.env.VITE_SUPABASE_URL || "";
-  const defaultKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
-  return {
-    supabaseUrl: defaultUrl,
-    supabaseAnonKey: defaultKey,
-    connected: Boolean(defaultUrl && defaultKey),
-  };
-}
 
-export function saveCloudConfig(config) {
-  localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-  supabaseInstance = null;
-}
-
-export function getActiveProfileId() {
-  return localStorage.getItem(STORAGE_KEY_ACTIVE_PROFILE) || "primary";
-}
-
-export function saveActiveProfileId(profileId) {
-  localStorage.setItem(STORAGE_KEY_ACTIVE_PROFILE, profileId);
-}
-
-// Clean Athlete Store with Default Amazfit Watch Splits
-const INITIAL_MOCK_DATA = {
-  profiles: {
-    primary: {
-      id: "primary",
-      name: "You (T-Rex 3)",
-      shortName: "You",
-      role: "Heavy Strength & Speed",
-      device: "Amazfit T-Rex 3",
-      battery: null,
-      weightUnit: "kg",
-      weeklyVolumeTargetKg: 45000,
-      weeklyDistanceTargetKm: 25,
-    },
-    partner: {
-      id: "partner",
-      name: "Wife (Amazfit)",
-      shortName: "Wife",
-      role: "Sculpt, Glutes & Cardio",
-      device: "Amazfit Active / Balance",
-      battery: null,
-      weightUnit: "kg",
-      weeklyVolumeTargetKg: 28000,
-      weeklyDistanceTargetKm: 20,
-    },
-  },
-  workoutLogs: [],
-  badmintonMatches: [],
-  runningSessions: [],
-  routines: [
-    ...DEFAULT_WATCH_SPLITS.map((s) => ({ ...s, profileId: "primary" })),
-    ...DEFAULT_WATCH_SPLITS.map((s) => ({ ...s, profileId: "partner" })),
-  ],
-  prs: [],
-};
-
-export function getLocalStore() {
-  const saved = localStorage.getItem(STORAGE_KEY_LOCAL_DATA);
-  if (saved) {
-    try {
-      const parsed = JSON.parse(saved);
-      if (parsed?.profiles) {
-        // Only fall back to defaults when the cached list is genuinely unusable —
-        // never reset an athlete's real routines just because they have fewer than N.
-        const hasLegacyDemoRoutine = (parsed.routines || []).some(
-          (r) => r.id === "push_split_demo" || r.title?.includes("Demo"),
-        );
-        const routines =
-          !hasLegacyDemoRoutine &&
-          Array.isArray(parsed.routines) &&
-          parsed.routines.length > 0
-            ? parsed.routines
-            : INITIAL_MOCK_DATA.routines;
-
+  try {
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.url && parsed?.anonKey) {
         return {
-          ...parsed,
-          workoutLogs: (parsed.workoutLogs || []).filter(
-            (w) =>
-              !w.id?.startsWith("w1") &&
-              !w.id?.startsWith("w2") &&
-              !w.id?.startsWith("w3") &&
-              !w.id?.startsWith("w_p"),
-          ),
-          badmintonMatches: (parsed.badmintonMatches || []).filter(
-            (b) =>
-              !b.id?.startsWith("b1") &&
-              !b.id?.startsWith("b_p") &&
-              !b.id?.startsWith("b_h2h_1"),
-          ),
-          runningSessions: (parsed.runningSessions || []).filter(
-            (r) =>
-              !r.id?.startsWith("r1") &&
-              !r.id?.startsWith("r2") &&
-              !r.id?.startsWith("r_p"),
-          ),
-          routines,
+          url: parsed.url.trim(),
+          anonKey: parsed.anonKey.trim(),
+          source: "local",
         };
       }
-    } catch {
-      // ignore parse error
     }
+  } catch {
+    // ignore malformed storage
   }
-  return INITIAL_MOCK_DATA;
+
+  return { url: "", anonKey: "", source: "none" };
 }
 
-export function saveLocalStore(data) {
-  localStorage.setItem(STORAGE_KEY_LOCAL_DATA, JSON.stringify(data));
+export function saveSupabaseConfig(url, anonKey) {
+  localStorage.setItem(
+    CONFIG_STORAGE_KEY,
+    JSON.stringify({ url: url.trim(), anonKey: anonKey.trim() }),
+  );
+  cachedClient = null;
+  cachedKey = "";
+}
+
+export function clearSupabaseConfig() {
+  localStorage.removeItem(CONFIG_STORAGE_KEY);
+  cachedClient = null;
+  cachedKey = "";
 }
 
 export function getSupabase() {
-  if (supabaseInstance) return supabaseInstance;
-  const config = getCloudConfig();
-  if (config.supabaseUrl && config.supabaseAnonKey) {
-    try {
-      supabaseInstance = createClient(
-        config.supabaseUrl,
-        config.supabaseAnonKey,
-      );
-      return supabaseInstance;
-    } catch (e) {
-      console.warn("Could not initialize Supabase:", e);
-    }
-  }
-  return null;
+  const cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.anonKey) return null;
+  const key = `${cfg.url}|${cfg.anonKey}`;
+  if (cachedClient && cachedKey === key) return cachedClient;
+  cachedClient = createClient(cfg.url, cfg.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+  cachedKey = key;
+  return cachedClient;
 }
 
-export async function testCloudConnection(config = getCloudConfig()) {
-  if (!config.supabaseUrl || !config.supabaseAnonKey) {
-    return { success: false, error: "Supabase URL and anon key are required" };
-  }
-
-  try {
-    const client = createClient(
-      config.supabaseUrl.trim(),
-      config.supabaseAnonKey.trim(),
-    );
-    const { error } = await client.from("workout_logs").select("id").limit(1);
-    if (error) throw error;
-    return { success: true };
-  } catch (e) {
-    return { success: false, error: e.message };
-  }
-}
-
-export async function fetchLiveSupabaseData() {
+/**
+ * Actually pings the database — never assumes connected from env var presence alone.
+ */
+export async function checkConnectionHealth() {
   const supabase = getSupabase();
-  if (!supabase) return null;
-
-  try {
-    const [
-      workoutsRes,
-      badmintonRes,
-      runningRes,
-      routinesRes,
-      prsRes,
-      profilesRes,
-    ] = await Promise.all([
-      supabase
-        .from("workout_logs")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("badminton_matches")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("running_sessions")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase.from("gym_routines").select("*"),
-      supabase.from("prs").select("*"),
-      supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: true }),
-    ]);
-
-    const failedQuery = [
-      workoutsRes,
-      badmintonRes,
-      runningRes,
-      routinesRes,
-      prsRes,
-      profilesRes,
-    ].find((result) => result.error);
-    if (failedQuery) throw failedQuery.error;
-
-    // Extract real watch battery from most recent telemetry
-    const allRecords = [
-      ...(workoutsRes.data || []),
-      ...(badmintonRes.data || []),
-      ...(runningRes.data || []),
-    ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-
-    const extractBattery = (deviceStr) => {
-      if (!deviceStr) return null;
-      const match =
-        deviceStr.match(/(\d+)%\s*Bat/i) || deviceStr.match(/(\d+)%/i);
-      return match ? parseInt(match[1], 10) : null;
-    };
-
-    let primaryBat = null;
-    let partnerBat = null;
-
-    for (const rec of allRecords) {
-      const bat = extractBattery(rec.device);
-      if (bat !== null) {
-        if (
-          (!rec.profile_id || rec.profile_id === "primary") &&
-          primaryBat === null
-        ) {
-          primaryBat = bat;
-        } else if (rec.profile_id === "partner" && partnerBat === null) {
-          partnerBat = bat;
-        }
-      }
-      if (primaryBat !== null && partnerBat !== null) break;
-    }
-
-    let primaryBiometrics = null;
-    let partnerBiometrics = null;
-
-    for (const rec of (workoutsRes.data || [])) {
-      if (
-        rec.routine_id === "telemetry_heartbeat" &&
-        Array.isArray(rec.completed_sets) &&
-        rec.completed_sets.length > 0
-      ) {
-        const bio = rec.completed_sets[0];
-        if (bio && typeof bio === "object") {
-          if ((!rec.profile_id || rec.profile_id === "primary") && !primaryBiometrics) {
-            primaryBiometrics = bio;
-          } else if (rec.profile_id === "partner" && !partnerBiometrics) {
-            partnerBiometrics = bio;
-          }
-        }
-      }
-      if (primaryBiometrics && partnerBiometrics) break;
-    }
-
-    let athleteNames = null;
-    if (profilesRes.data && profilesRes.data.length > 0) {
-      athleteNames = {
-        primary: profilesRes.data[0]?.athlete_name || "You (T-Rex 3)",
-        partner: profilesRes.data[1]?.athlete_name || "Wife (Amazfit)",
-      };
-    }
-
+  if (!supabase)
     return {
-      liveBattery: {
-        primary: primaryBat,
-        partner: partnerBat,
-      },
-      biometrics: {
-        primary: primaryBiometrics,
-        partner: partnerBiometrics,
-      },
-      athleteNames,
-      workoutLogs: (workoutsRes.data || [])
-        .filter((w) => w.routine_id !== "telemetry_heartbeat")
-        .map((w) => ({
-          id: w.id,
-          profileId: w.profile_id || "primary",
-        routineId: w.routine_id,
-        routineTitle: w.routine_title,
-        durationSec: w.duration_sec,
-        totalSets: w.total_sets,
-        totalVolumeKg: Number(w.total_volume_kg),
-        completedSets: Array.isArray(w.completed_sets) ? w.completed_sets : [],
-        device: w.device || "Amazfit T-Rex 3",
-        date: new Date(w.created_at).getTime(),
-      })),
-      badmintonMatches: (badmintonRes.data || []).map((b) => ({
-        id: b.id,
-        profileId: b.profile_id || "primary",
-        date: new Date(b.created_at).getTime(),
-        player1Score: b.player1_score,
-        player2Score: b.player2_score,
-        setsWonP1: b.sets_won_p1,
-        setsWonP2: b.sets_won_p2,
-        durationSec: b.duration_sec,
-        peakHr: b.peak_hr,
-        avgHr: b.avg_hr,
-        isWin: b.is_win,
-        opponent:
-          b.opponent ||
-          (b.profile_id === "partner" ? "You (T-Rex 3)" : "Opponent"),
-        isHeadToHead:
-          b.opponent?.includes("Wife") || b.opponent?.includes("You"),
-        device: b.device || "Amazfit T-Rex 3",
-      })),
-      runningSessions: (runningRes.data || []).map((r) => ({
-        id: r.id,
-        profileId: r.profile_id || "primary",
-        date: new Date(r.created_at).getTime(),
-        distanceKm: Number(r.distance_km),
-        durationSec: r.duration_sec,
-        avgPace: r.avg_pace,
-        avgHr: r.avg_hr,
-        calories: r.calories,
-        device: r.device || "Amazfit T-Rex 3",
-      })),
-      routines:
-        routinesRes.data?.length > 0
-          ? routinesRes.data.map((r) => ({
-              id: r.id.replace(/_partner$/, ""),
-              profileId: r.profile_id || "primary",
-              title: r.title,
-              subtitle: r.subtitle,
-              exercises: r.exercises || [],
-            }))
-          : undefined,
-      prs:
-        prsRes.data?.length > 0
-          ? prsRes.data.map((p) => ({
-              profileId: p.profile_id || "primary",
-              exercise: p.exercise_name,
-              weight: Number(p.weight),
-              reps: p.reps,
-              est1RM: Number(p.estimated_1rm),
-              unit: p.unit,
-            }))
-          : undefined,
+      ok: false,
+      reason: "not_configured",
+      message: "Supabase credentials not configured.",
     };
-  } catch (e) {
-    console.warn("Error fetching Supabase data:", e);
+  try {
+    const { error } = await supabase
+      .from("user_profiles")
+      .select("user_id")
+      .limit(1);
+    if (error) {
+      if (
+        error.code === "42P01" ||
+        /relation .* does not exist/i.test(error.message || "")
+      ) {
+        return {
+          ok: false,
+          reason: "schema_missing",
+          message:
+            "V2 database tables are not created yet. Run 001_clean_v2_schema.sql in Supabase SQL Editor.",
+        };
+      }
+      // 42501 means table exists and RLS is actively blocking unauthenticated reads (good!)
+      if (error.code === "42501") {
+        return { ok: true, checkedAt: Date.now(), rlsActive: true };
+      }
+      return { ok: false, reason: "query_error", message: error.message };
+    }
+    return { ok: true, checkedAt: Date.now() };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: "network_error",
+      message: err.message || "Network unreachable.",
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Active workout draft persistence (survives lock screen & browser refresh)
+// ---------------------------------------------------------------------------
+
+export function saveWorkoutDraft(draft) {
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // ignore quota error
+  }
+}
+
+export function loadWorkoutDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
     return null;
   }
 }
 
-export async function updateAthleteProfileName(profileId, newName) {
-  const supabase = getSupabase();
-  if (!supabase)
-    return { success: false, error: "Supabase client not connected" };
-
+export function clearWorkoutDraft() {
   try {
-    const { data: existingProfiles, error: fetchErr } = await supabase
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: true });
-
-    if (fetchErr) throw fetchErr;
-
-    const targetRow =
-      profileId === "partner" ? existingProfiles?.[1] : existingProfiles?.[0];
-    if (targetRow) {
-      const { error: updateErr } = await supabase
-        .from("profiles")
-        .update({ athlete_name: newName, updated_at: new Date().toISOString() })
-        .eq("id", targetRow.id);
-      if (updateErr) throw updateErr;
-    } else {
-      const { error: insertErr } = await supabase.from("profiles").insert({
-        athlete_name: newName,
-        weight_unit: "kg",
-        font_scale: "large",
-      });
-      if (insertErr) throw insertErr;
-    }
-    return { success: true };
-  } catch (e) {
-    console.error("Error updating athlete profile name:", e);
-    return { success: false, error: e.message };
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // ignore
   }
 }
 
-export async function pushRoutinesToCloud(routines, profileId = "primary") {
-  const supabase = getSupabase();
-  if (!supabase)
-    return { success: false, error: "Supabase client not connected" };
-  if (profileId !== "primary" && profileId !== "partner") {
-    return { success: false, error: `Invalid profile ID: ${profileId}` };
-  }
-
-  try {
-    const rows = routines.map((r) => ({
-      id:
-        profileId === "partner"
-          ? `${r.id.replace(/_partner$/, "")}_partner`
-          : r.id.replace(/_partner$/, ""),
-      profile_id: profileId,
-      title: r.title,
-      subtitle: r.subtitle || "",
-      exercises: r.exercises || [],
-      is_custom: true,
-    }));
-
-    const { data, error } = await supabase
-      .from("gym_routines")
-      .upsert(rows, { onConflict: "id" });
-
-    if (error) throw error;
-    return { success: true, count: rows.length, data };
-  } catch (e) {
-    console.error("Error pushing routines to Supabase:", e);
-    return { success: false, error: e.message };
-  }
-}
+// ---------------------------------------------------------------------------
+// First-login idempotent seed (creates profile, presets, Dec 24 scan, goals)
+// ---------------------------------------------------------------------------
 
 /**
- * Write-through sync: makes the cloud match this profile's routine list exactly.
- * Upserts every current routine AND deletes cloud rows for routines the athlete
- * removed, so a deleted split doesn't resurrect on the next poll.
+ * Multi-user safe onboarding initializer.
+ * Does NOT auto-seed anyone's personal body scan unless the user explicitly chooses to.
  */
-export async function syncRoutinesToCloud(routines, profileId = "primary") {
+export async function completeUserOnboarding(user, config) {
   const supabase = getSupabase();
-  if (!supabase)
-    return { success: false, error: "Supabase client not connected" };
-  if (profileId !== "primary" && profileId !== "partner") {
-    return { success: false, error: `Invalid profile ID: ${profileId}` };
+  if (!supabase || !user?.id) throw new Error("Not authenticated");
+
+  const {
+    displayName,
+    heightCm = 175,
+    birthYear = 1998,
+    sex = "M",
+    weightUnit = "kg",
+    preferredGymDays = 3,
+    badmintonPerWeek = 1,
+    treksPerMonth = 1,
+    splitStyle = "upper_lower", // 'upper_lower' | 'full_body' | 'blank'
+    baselineScan = null, // optional custom object or BASELINE_BODY_SCAN
+    targetBfPct = null,
+  } = config;
+
+  const { error: profErr } = await supabase.from("user_profiles").upsert(
+    {
+      user_id: user.id,
+      display_name: (displayName || "Athlete").trim(),
+      height_cm: Number(heightCm) || 175,
+      birth_year: Number(birthYear) || 1998,
+      sex,
+      weight_unit: weightUnit,
+      week_starts_on: "monday",
+      preferred_gym_days: Number(preferredGymDays) || 3,
+    },
+    { onConflict: "user_id" },
+  );
+  if (profErr) throw profErr;
+
+  // Seed exercise library if empty
+  const { count: exCount } = await supabase
+    .from("exercises")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id);
+  if (!exCount) {
+    const { error } = await supabase.from("exercises").upsert(
+      DEFAULT_EXERCISES.map((ex) => ({ ...ex, user_id: user.id })),
+      { onConflict: "user_id,slug" },
+    );
+    if (error) throw error;
   }
 
-  try {
-    const pushed = await pushRoutinesToCloud(routines, profileId);
-    if (!pushed.success) return pushed;
-
-    const keepIds = routines.map((r) =>
-      profileId === "partner"
-        ? `${r.id.replace(/_partner$/, "")}_partner`
-        : r.id.replace(/_partner$/, ""),
-    );
-
-    let del = supabase
-      .from("gym_routines")
-      .delete()
-      .eq("profile_id", profileId);
-    if (keepIds.length > 0) {
-      del = del.not(
-        "id",
-        "in",
-        `(${keepIds.map((id) => `"${id}"`).join(",")})`,
+  // Seed chosen routines
+  if (splitStyle !== "blank") {
+    const { count: rtCount } = await supabase
+      .from("routines")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+    if (!rtCount) {
+      const chosen =
+        splitStyle === "full_body"
+          ? DEFAULT_ROUTINES.filter((r) => r.slug === "full_body")
+          : DEFAULT_ROUTINES;
+      const { error } = await supabase.from("routines").upsert(
+        chosen.map((rt) => ({ ...rt, user_id: user.id })),
+        { onConflict: "user_id,slug" },
       );
+      if (error) throw error;
     }
-    const { error: delErr } = await del;
-    if (delErr) throw delErr;
+  }
 
-    return { success: true, count: routines.length };
-  } catch (e) {
-    console.error("Error syncing routines to Supabase:", e);
-    return { success: false, error: e.message };
+  // Seed optional baseline body scan (user-entered or chosen preset)
+  if (baselineScan?.weight_kg) {
+    const { count: scanCount } = await supabase
+      .from("body_scans")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+    if (!scanCount) {
+      const { error } = await supabase.from("body_scans").insert({
+        ...baselineScan,
+        user_id: user.id,
+      });
+      if (error) throw error;
+    }
+  }
+
+  // Build customized goals from onboarding choices
+  const goalsToInsert = [
+    {
+      user_id: user.id,
+      title: "Gym Strength",
+      category: "activity",
+      activity_type: "gym",
+      metric: "sessions",
+      target_value: Math.max(1, Number(preferredGymDays) || 3),
+      unit: "sessions",
+      period: "weekly",
+      direction: "at_least",
+      sort_order: 0,
+      status: "active",
+    },
+  ];
+  if (Number(badmintonPerWeek) > 0) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Badminton Sessions",
+      category: "activity",
+      activity_type: "badminton",
+      metric: "sessions",
+      target_value: Number(badmintonPerWeek),
+      unit: "sessions",
+      period: "weekly",
+      direction: "at_least",
+      sort_order: 1,
+      status: "active",
+    });
+  }
+  if (Number(treksPerMonth) > 0) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Monthly Trek",
+      category: "activity",
+      activity_type: "trekking",
+      metric: "sessions",
+      target_value: Number(treksPerMonth),
+      unit: Number(treksPerMonth) === 1 ? "trek" : "treks",
+      period: "monthly",
+      direction: "at_least",
+      sort_order: 2,
+      status: "active",
+    });
+  }
+  if (baselineScan?.body_fat_pct && targetBfPct) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Body Fat % (Recomp)",
+      category: "body_comp",
+      metric: "body_fat_pct",
+      baseline_value: Number(baselineScan.body_fat_pct),
+      target_value: Number(targetBfPct),
+      unit: "%",
+      period: "target_date",
+      direction:
+        Number(targetBfPct) <= Number(baselineScan.body_fat_pct)
+          ? "at_most"
+          : "at_least",
+      sort_order: 3,
+      status: "active",
+    });
+  }
+  if (baselineScan?.skeletal_muscle_kg) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Preserve Skeletal Muscle",
+      category: "body_comp",
+      metric: "skeletal_muscle_kg",
+      baseline_value: Number(baselineScan.skeletal_muscle_kg),
+      target_value:
+        Math.round((Number(baselineScan.skeletal_muscle_kg) + 0.5) * 10) / 10,
+      unit: "kg",
+      period: "target_date",
+      direction: "at_least",
+      sort_order: 4,
+      status: "active",
+    });
+  }
+  if (baselineScan?.visceral_fat) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Visceral Fat Index",
+      category: "body_comp",
+      metric: "visceral_fat",
+      baseline_value: Number(baselineScan.visceral_fat),
+      target_value: Math.max(4, Number(baselineScan.visceral_fat) - 2),
+      unit: "idx",
+      period: "target_date",
+      direction: "at_most",
+      sort_order: 5,
+      status: "active",
+    });
+  }
+
+  const { count: gCount } = await supabase
+    .from("goals")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id);
+  if (!gCount && goalsToInsert.length > 0) {
+    const { error } = await supabase.from("goals").insert(goalsToInsert);
+    if (error) throw error;
+  }
+
+  // Set last so a failed seed can be retried from the wizard
+  return updateUserProfile(user.id, { onboarding_completed: true });
+}
+
+export async function ensureUserSeeded(user) {
+  const supabase = getSupabase();
+  if (!supabase || !user?.id) throw new Error("Not authenticated");
+
+  const { data: existingProfile, error: profErr } = await supabase
+    .from("user_profiles")
+    .select("*")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (profErr) throw profErr;
+  return existingProfile || null;
+}
+
+// ---------------------------------------------------------------------------
+// Load all user state in parallel
+// ---------------------------------------------------------------------------
+
+// Supabase caps each response at 1000 rows, which would silently drop older PRs
+async function fetchAllWorkoutSets(supabase, userId) {
+  const pageSize = 1000;
+  const rows = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("workout_sets")
+      .select("*")
+      .eq("user_id", userId)
+      .order("completed_at", { ascending: false })
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < pageSize) return { data: rows, error: null };
   }
 }
 
-/** Permanently removes a synced session from the cloud so it stops appearing on every device. */
-export async function deleteCloudSession(kind, id) {
+export async function fetchAllUserData(userId) {
   const supabase = getSupabase();
-  if (!supabase)
-    return { success: false, error: "Supabase client not connected" };
+  if (!supabase || !userId) throw new Error("Not authenticated");
 
-  const table = {
-    gym: "workout_logs",
-    badminton: "badminton_matches",
-    running: "running_sessions",
-  }[kind];
-  if (!table) return { success: false, error: `Unknown session type: ${kind}` };
+  const [
+    profileRes,
+    exercisesRes,
+    routinesRes,
+    sessionsRes,
+    setsRes,
+    activitiesRes,
+    scansRes,
+    goalsRes,
+    telemetryRes,
+  ] = await Promise.all([
+    supabase
+      .from("user_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("exercises")
+      .select("*")
+      .eq("user_id", userId)
+      .order("category")
+      .order("name"),
+    supabase
+      .from("routines")
+      .select("*")
+      .eq("user_id", userId)
+      .order("sort_order")
+      .order("created_at"),
+    supabase
+      .from("workout_sessions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("started_at", { ascending: false }),
+    fetchAllWorkoutSets(supabase, userId),
+    supabase
+      .from("activities")
+      .select("*")
+      .eq("user_id", userId)
+      .order("started_at", { ascending: false }),
+    supabase
+      .from("body_scans")
+      .select("*")
+      .eq("user_id", userId)
+      .order("measured_at", { ascending: false }),
+    supabase
+      .from("goals")
+      .select("*")
+      .eq("user_id", userId)
+      .order("sort_order")
+      .order("created_at"),
+    supabase
+      .from("watch_telemetry")
+      .select("*")
+      .eq("user_id", userId)
+      .gte("recorded_at", new Date(Date.now() - 60 * 86400000).toISOString())
+      .order("recorded_at", { ascending: false }),
+  ]);
 
-  try {
-    const { error } = await supabase.from(table).delete().eq("id", id);
-    if (error) throw error;
-    return { success: true };
-  } catch (e) {
-    console.error("Error deleting session:", e);
-    return { success: false, error: e.message };
+  const failed = [
+    profileRes,
+    exercisesRes,
+    routinesRes,
+    sessionsRes,
+    setsRes,
+    activitiesRes,
+    scansRes,
+    goalsRes,
+    telemetryRes,
+  ].find((r) => r.error);
+
+  if (failed) throw failed.error;
+
+  return {
+    profile: profileRes.data || null,
+    exercises: exercisesRes.data || [],
+    routines: routinesRes.data || [],
+    workoutSessions: sessionsRes.data || [],
+    workoutSets: setsRes.data || [],
+    activities: activitiesRes.data || [],
+    bodyScans: scansRes.data || [],
+    goals: goalsRes.data || [],
+    telemetry: telemetryRes.data || [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+export async function updateUserProfile(userId, patch) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .update(patch)
+    .eq("user_id", userId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// Exercises
+// ---------------------------------------------------------------------------
+
+export async function createExercise(userId, exercise) {
+  const supabase = getSupabase();
+  const slug =
+    exercise.slug ||
+    `${exercise.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "")}_${Date.now().toString(36)}`;
+  const { data, error } = await supabase
+    .from("exercises")
+    .insert({
+      user_id: userId,
+      slug,
+      name: exercise.name.trim(),
+      category: exercise.category || "General",
+      equipment: exercise.equipment || "Barbell",
+      tracking_mode: exercise.tracking_mode || "weight_reps",
+      default_sets: Number(exercise.default_sets) || 3,
+      default_reps: Number(exercise.default_reps) || 10,
+      default_rest_sec: Number(exercise.default_rest_sec) || 90,
+      notes: exercise.notes || "",
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// Routines
+// ---------------------------------------------------------------------------
+
+export async function createRoutine(userId, routine) {
+  const supabase = getSupabase();
+  const slug = routine.slug || `split_${Date.now().toString(36)}`;
+  const { data, error } = await supabase
+    .from("routines")
+    .insert({
+      user_id: userId,
+      slug,
+      title: routine.title.trim(),
+      subtitle: routine.subtitle || "",
+      schedule_tag: routine.schedule_tag || "",
+      sort_order: routine.sort_order ?? 99,
+      exercises: routine.exercises || [],
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateRoutine(userId, routineId, patch) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("routines")
+    .update(patch)
+    .eq("user_id", userId)
+    .eq("id", routineId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteRoutine(userId, routineId) {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("routines")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", routineId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Strength Workout Sessions + Sets
+// ---------------------------------------------------------------------------
+
+export async function saveWorkoutSession(
+  userId,
+  sessionPayload,
+  setsPayload = [],
+) {
+  const supabase = getSupabase();
+  const { data: session, error: sErr } = await supabase
+    .from("workout_sessions")
+    .insert({
+      user_id: userId,
+      routine_id: sessionPayload.routine_id || null,
+      title: sessionPayload.title || "Workout",
+      started_at: sessionPayload.started_at || new Date().toISOString(),
+      ended_at: sessionPayload.ended_at || new Date().toISOString(),
+      duration_sec: Math.max(
+        0,
+        Math.round(Number(sessionPayload.duration_sec) || 0),
+      ),
+      total_sets: Math.max(0, Number(sessionPayload.total_sets) || 0),
+      working_sets: Math.max(0, Number(sessionPayload.working_sets) || 0),
+      total_volume_kg: Math.max(0, Number(sessionPayload.total_volume_kg) || 0),
+      avg_hr: sessionPayload.avg_hr ? Number(sessionPayload.avg_hr) : null,
+      peak_hr: sessionPayload.peak_hr ? Number(sessionPayload.peak_hr) : null,
+      calories: sessionPayload.calories
+        ? Number(sessionPayload.calories)
+        : null,
+      rpe: sessionPayload.rpe ? Number(sessionPayload.rpe) : null,
+      notes: sessionPayload.notes || "",
+      source: sessionPayload.source || "manual",
+    })
+    .select("*")
+    .single();
+  if (sErr) throw sErr;
+
+  let savedSets = [];
+  if (setsPayload.length > 0) {
+    const rows = setsPayload.map((s) => ({
+      user_id: userId,
+      session_id: session.id,
+      exercise_slug: s.exercise_slug,
+      exercise_name: s.exercise_name,
+      category: s.category || "General",
+      set_number: Number(s.set_number) || 1,
+      weight_kg: Math.max(0, Number(s.weight_kg) || 0),
+      reps: Math.max(0, Math.round(Number(s.reps) || 0)),
+      duration_sec:
+        s.duration_sec != null
+          ? Math.max(0, Math.round(Number(s.duration_sec)))
+          : null,
+      is_warmup: Boolean(s.is_warmup),
+      rpe: s.rpe ? Number(s.rpe) : null,
+      completed_at:
+        s.completed_at || session.ended_at || new Date().toISOString(),
+    }));
+    const { data: insertedSets, error: setsErr } = await supabase
+      .from("workout_sets")
+      .insert(rows)
+      .select("*");
+    if (setsErr) {
+      // Best-effort rollback of orphan session header
+      await supabase
+        .from("workout_sessions")
+        .delete()
+        .eq("id", session.id)
+        .eq("user_id", userId);
+      throw setsErr;
+    }
+    savedSets = insertedSets || [];
   }
+
+  return { session, sets: savedSets };
+}
+
+export async function updateWorkoutSession(userId, sessionId, patch) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("workout_sessions")
+    .update(patch)
+    .eq("user_id", userId)
+    .eq("id", sessionId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteWorkoutSession(userId, sessionId) {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("workout_sessions")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", sessionId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Unified Activities (Badminton, Trekking, Running, Custom)
+// ---------------------------------------------------------------------------
+
+export async function createActivity(userId, activity) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("activities")
+    .insert({
+      user_id: userId,
+      activity_type: String(activity.activity_type || "other").toLowerCase(),
+      title: activity.title.trim(),
+      started_at: activity.started_at || new Date().toISOString(),
+      duration_sec: Math.max(0, Math.round(Number(activity.duration_sec) || 0)),
+      distance_km:
+        activity.distance_km != null && activity.distance_km !== ""
+          ? Number(activity.distance_km)
+          : null,
+      elevation_gain_m:
+        activity.elevation_gain_m != null && activity.elevation_gain_m !== ""
+          ? Math.round(Number(activity.elevation_gain_m))
+          : null,
+      calories:
+        activity.calories != null && activity.calories !== ""
+          ? Math.round(Number(activity.calories))
+          : null,
+      avg_hr:
+        activity.avg_hr != null && activity.avg_hr !== ""
+          ? Math.round(Number(activity.avg_hr))
+          : null,
+      peak_hr:
+        activity.peak_hr != null && activity.peak_hr !== ""
+          ? Math.round(Number(activity.peak_hr))
+          : null,
+      effort: activity.effort ? Number(activity.effort) : null,
+      notes: activity.notes || "",
+      metadata: activity.metadata || {},
+      route_points: activity.route_points || null,
+      source: activity.source || "manual",
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateActivity(userId, activityId, patch) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("activities")
+    .update(patch)
+    .eq("user_id", userId)
+    .eq("id", activityId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteActivity(userId, activityId) {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("activities")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", activityId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Body Scans & Quick Weigh-ins
+// ---------------------------------------------------------------------------
+
+export async function createBodyScan(userId, scan) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("body_scans")
+    .insert({
+      user_id: userId,
+      measured_at: scan.measured_at || new Date().toISOString(),
+      scan_type: scan.scan_type || "weigh_in",
+      weight_kg: Number(scan.weight_kg),
+      fat_free_mass_kg:
+        scan.fat_free_mass_kg != null && scan.fat_free_mass_kg !== ""
+          ? Number(scan.fat_free_mass_kg)
+          : null,
+      skeletal_muscle_kg:
+        scan.skeletal_muscle_kg != null && scan.skeletal_muscle_kg !== ""
+          ? Number(scan.skeletal_muscle_kg)
+          : null,
+      body_fat_kg:
+        scan.body_fat_kg != null && scan.body_fat_kg !== ""
+          ? Number(scan.body_fat_kg)
+          : null,
+      body_fat_pct:
+        scan.body_fat_pct != null && scan.body_fat_pct !== ""
+          ? Number(scan.body_fat_pct)
+          : null,
+      visceral_fat:
+        scan.visceral_fat != null && scan.visceral_fat !== ""
+          ? Math.round(Number(scan.visceral_fat))
+          : null,
+      subcutaneous_fat_pct:
+        scan.subcutaneous_fat_pct != null && scan.subcutaneous_fat_pct !== ""
+          ? Number(scan.subcutaneous_fat_pct)
+          : null,
+      whr: scan.whr != null && scan.whr !== "" ? Number(scan.whr) : null,
+      bmi: scan.bmi != null && scan.bmi !== "" ? Number(scan.bmi) : null,
+      bmr_kcal:
+        scan.bmr_kcal != null && scan.bmr_kcal !== ""
+          ? Math.round(Number(scan.bmr_kcal))
+          : null,
+      health_score:
+        scan.health_score != null && scan.health_score !== ""
+          ? Math.round(Number(scan.health_score))
+          : null,
+      body_age:
+        scan.body_age != null && scan.body_age !== ""
+          ? Math.round(Number(scan.body_age))
+          : null,
+      moisture_kg:
+        scan.moisture_kg != null && scan.moisture_kg !== ""
+          ? Number(scan.moisture_kg)
+          : null,
+      protein_kg:
+        scan.protein_kg != null && scan.protein_kg !== ""
+          ? Number(scan.protein_kg)
+          : null,
+      inorganic_salt_kg:
+        scan.inorganic_salt_kg != null && scan.inorganic_salt_kg !== ""
+          ? Number(scan.inorganic_salt_kg)
+          : null,
+      segmental: scan.segmental || null,
+      notes: scan.notes || "",
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteBodyScan(userId, scanId) {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("body_scans")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", scanId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Custom Goals
+// ---------------------------------------------------------------------------
+
+export async function createGoal(userId, goal) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("goals")
+    .insert({
+      user_id: userId,
+      title: goal.title.trim(),
+      category: goal.category || "activity",
+      activity_type: goal.activity_type || null,
+      metric: goal.metric || "sessions",
+      target_value: Number(goal.target_value),
+      baseline_value:
+        goal.baseline_value != null && goal.baseline_value !== ""
+          ? Number(goal.baseline_value)
+          : null,
+      unit: goal.unit || "sessions",
+      period: goal.period || "weekly",
+      direction: goal.direction || "at_least",
+      target_date: goal.target_date || null,
+      status: goal.status || "active",
+      sort_order: goal.sort_order ?? 99,
+      notes: goal.notes || "",
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateGoal(userId, goalId, patch) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("goals")
+    .update(patch)
+    .eq("user_id", userId)
+    .eq("id", goalId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteGoal(userId, goalId) {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("goals")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", goalId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Edge Function Helpers: Free Intervals.icu Sync & Headless Watch Telemetry
+// ---------------------------------------------------------------------------
+
+export function getEdgeFunctionUrl(functionName) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.url) return "";
+  return `${cfg.url.replace(/\/$/, "")}/functions/v1/${functionName}`;
+}
+
+async function invokeAuthedFunction(functionName, body) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data, error } = await supabase.functions.invoke(functionName, {
+    body,
+  });
+  if (error) {
+    // supabase-js hides the function's own error body behind a generic non-2xx message
+    let detail = null;
+    if (error.context instanceof Response) {
+      detail = await error.context.json().catch(() => null);
+    }
+    throw new Error(
+      detail?.error ||
+        detail?.message ||
+        error.message ||
+        `Edge Function "${functionName}" unavailable.`,
+    );
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export function intervalsStatus() {
+  return invokeAuthedFunction("intervals-sync", { action: "status" });
+}
+
+export function intervalsConnect(apiKey, athleteId = "0") {
+  return invokeAuthedFunction("intervals-sync", {
+    action: "connect",
+    apiKey,
+    athleteId,
+  });
+}
+
+export function intervalsRunSync({
+  includeStrength = true,
+  lookbackDays = 60,
+} = {}) {
+  return invokeAuthedFunction("intervals-sync", {
+    action: "sync",
+    includeStrength,
+    lookbackDays,
+  });
+}
+
+export function intervalsDisconnect() {
+  return invokeAuthedFunction("intervals-sync", { action: "disconnect" });
+}
+
+export function listWatchTokens() {
+  return invokeAuthedFunction("watch-telemetry-ingest", { action: "list" });
+}
+
+export function createWatchToken(label = "Amazfit T-Rex 3") {
+  return invokeAuthedFunction("watch-telemetry-ingest", {
+    action: "create",
+    label,
+  });
+}
+
+export function revokeWatchToken(tokenId) {
+  return invokeAuthedFunction("watch-telemetry-ingest", {
+    action: "revoke",
+    tokenId,
+  });
 }

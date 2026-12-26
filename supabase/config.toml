@@ -1,0 +1,9 @@
+project_id = "mscsbdumocsvlrbfchwm"
+
+# The legacy gateway check rejects ES256 user tokens, and this project publishes an ES256 key.
+# The function validates the user itself via auth.getUser().
+[functions.intervals-sync]
+verify_jwt = false
+
+[functions.watch-telemetry-ingest]
+verify_jwt = false
