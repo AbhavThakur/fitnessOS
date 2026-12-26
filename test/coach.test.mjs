@@ -53,7 +53,13 @@ test("computeSignals: flags a jump in weekly training, ignoring bike hops", () =
   const hop = { activity_type: "cycling", source: "zepp" };
   const { training } = byKey(
     computeSignals({
-      workoutSessions: [at(1, 120), at(3, 120), at(9, 60), at(16, 60), at(22, 60)],
+      workoutSessions: [
+        at(1, 120),
+        at(3, 120),
+        at(9, 60),
+        at(16, 60),
+        at(22, 60),
+      ],
       activities: [at(2, 4, hop)],
       now: NOW,
     }),
@@ -72,13 +78,21 @@ test("computeTodayPlan: picks one action from recovery and remaining targets", (
   });
   const base = {
     readiness: { mode: "optimal", prescription: "Go light." },
-    goals: [goal("gym", 3), goal("badminton", 1), goal("trekking", 1, "monthly")],
+    goals: [
+      goal("gym", 3),
+      goal("badminton", 1),
+      goal("trekking", 1, "monthly"),
+    ],
     monthSummary: { counts: {} },
     nextRoutine: { title: "Upper A" },
     now: NOW,
   };
   const plan = (gym, badminton, extra) =>
-    computeTodayPlan({ ...base, weekSummary: { counts: { gym, badminton } }, ...extra });
+    computeTodayPlan({
+      ...base,
+      weekSummary: { counts: { gym, badminton } },
+      ...extra,
+    });
   assert.equal(plan(2, 1).title, "Do Upper A today");
   assert.equal(plan(3, 0).kind, "badminton");
   assert.equal(plan(3, 1).kind, "trekking");
@@ -86,7 +100,8 @@ test("computeTodayPlan: picks one action from recovery and remaining targets", (
   assert.equal(plan(3, 1, { goals: [] }).kind, "free");
   assert.equal(plan(0, 0, { trainedToday: true }).kind, "done");
   assert.equal(
-    plan(0, 0, { readiness: { mode: "recover", prescription: "Go light." } }).kind,
+    plan(0, 0, { readiness: { mode: "recover", prescription: "Go light." } })
+      .kind,
     "rest",
   );
 });
@@ -94,8 +109,14 @@ test("computeTodayPlan: picks one action from recovery and remaining targets", (
 test("computeReadinessTheme: two off signals mean an easier day", () => {
   const watch = { status: "watch" };
   const weekSummary = { counts: { gym: 1 } };
-  assert.equal(computeReadinessTheme({ signals: [watch, watch], weekSummary }).mode, "recover");
-  assert.equal(computeReadinessTheme({ signals: [watch], weekSummary }).mode, "optimal");
+  assert.equal(
+    computeReadinessTheme({ signals: [watch, watch], weekSummary }).mode,
+    "recover",
+  );
+  assert.equal(
+    computeReadinessTheme({ signals: [watch], weekSummary }).mode,
+    "optimal",
+  );
 });
 
 test("computeReadinessTheme: returns recover on low sleep, peak on high sleep", () => {

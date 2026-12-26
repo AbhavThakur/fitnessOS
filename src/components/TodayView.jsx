@@ -307,7 +307,12 @@ export function TodayView({
               <ul
                 className="tiny secondary"
                 aria-label="Why this suggestion"
-                style={{ listStyle: "none", padding: 0, margin: 0, lineHeight: 1.7 }}
+                style={{
+                  listStyle: "none",
+                  padding: 0,
+                  margin: 0,
+                  lineHeight: 1.7,
+                }}
               >
                 {plan.reasons.map((s) => (
                   <li key={s.key} className="row" style={{ gap: 8 }}>
@@ -659,7 +664,9 @@ export function TodayView({
                         {s.value}
                       </div>
                       <div className="tiny muted">
-                        {s.normal ? `Normal ${s.normal}` : "Learning your normal"}
+                        {s.normal
+                          ? `Normal ${s.normal}`
+                          : "Learning your normal"}
                         {s.isToday ? "" : " • yesterday"}
                       </div>
                     </div>

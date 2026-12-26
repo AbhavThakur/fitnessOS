@@ -506,7 +506,8 @@ export function ProgressView({
               <div>
                 <h3>8-Week Hybrid Consistency</h3>
                 <div className="tiny muted">
-                  Emerald = hit weekly goal • walks and very short rides don&apos;t count
+                  Emerald = hit weekly goal • walks and very short rides
+                  don&apos;t count
                 </div>
               </div>
               {consistency.scorePct != null && (

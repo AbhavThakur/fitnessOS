@@ -24,7 +24,10 @@ test("isTrainingActivity: ignores walks and short watch rides, keeps manual entr
   assert.equal(isTrainingActivity(ride), false);
   assert.equal(isTrainingActivity({ ...ride, duration_sec: 1800 }), true);
   assert.equal(isTrainingActivity({ ...ride, source: "manual" }), true);
-  assert.equal(isTrainingActivity({ activity_type: "walking", source: "manual" }), false);
+  assert.equal(
+    isTrainingActivity({ activity_type: "walking", source: "manual" }),
+    false,
+  );
 });
 
 test("dropLoggedWatchGym: one gym visit is not counted twice", () => {
