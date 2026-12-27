@@ -1281,6 +1281,7 @@ export function App() {
                         workoutSets={data.workoutSets}
                         exerciseRecords={exerciseRecords}
                         activeDraft={activeDraft}
+                        isEasyDay={readiness?.mode === "recover"}
                         onStartWorkout={handleStartWorkout}
                         onUpdateDraft={setActiveDraft}
                         onFinishDraft={handleFinishDraft}

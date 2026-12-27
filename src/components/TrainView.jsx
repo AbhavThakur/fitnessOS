@@ -33,6 +33,9 @@ const FormCheck = lazy(() =>
   import("./FormCheck").then((m) => ({ default: m.FormCheck })),
 );
 const CHOOSE = "choose";
+const GuidedWorkout = lazy(() =>
+  import("./GuidedWorkout").then((m) => ({ default: m.GuidedWorkout })),
+);
 
 // Bumper plate colours, with the text that reads on each
 const PLATES = [
@@ -54,6 +57,7 @@ export function TrainView({
   workoutSets,
   exerciseRecords,
   activeDraft,
+  isEasyDay,
   onStartWorkout,
   onUpdateDraft,
   onFinishDraft,
@@ -77,6 +81,7 @@ export function TrainView({
   const [finishing, setFinishing] = useState(false);
   // The exercise to check with the camera, or CHOOSE to pick one first
   const [formSlug, setFormSlug] = useState(null);
+  const [isGuided, setIsGuided] = useState(false);
 
   const effectiveSubTab = !activeDraft && subTab === "live" ? "splits" : subTab;
 
@@ -254,6 +259,9 @@ export function TrainView({
       ),
     ) || 10;
 
+  const allSets = activeDraft?.exercises.flatMap((e) => e.sets) || [];
+  const hasStarted = allSets.some((s) => s.completed);
+
   return (
     <div className="stack">
       <PageBanner
@@ -307,6 +315,39 @@ export function TrainView({
             onClose={() => setFormSlug(null)}
           />
         </Suspense>
+      )}
+
+      {isGuided && activeDraft && (
+        <Suspense fallback={null}>
+          <GuidedWorkout
+            draft={activeDraft}
+            isEasyDay={isEasyDay && !hasStarted}
+            isSaving={finishing}
+            onUpdateDraft={onUpdateDraft}
+            onSave={handleFinish}
+            onClose={() => setIsGuided(false)}
+          />
+        </Suspense>
+      )}
+
+      {effectiveSubTab === "live" && allSets.some((s) => !s.completed) && (
+        <section className="paint court form-invite">
+          <div>
+            <h2>Let me guide you</h2>
+            <p>
+              A voice leads you through every exercise, set and rest. The camera
+              counts your reps where it can.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setIsGuided(true)}
+            >
+              <Play size={18} />{" "}
+              {hasStarted ? "Continue with the guide" : "Start the guide"}
+            </button>
+          </div>
+        </section>
       )}
 
       {effectiveSubTab === "splits" && (

@@ -60,6 +60,14 @@
   background: none;
 }
 
+.form-panel .segmented {
+  background: #0f4f3c;
+}
+
+.form-panel .segmented button:not(.active) {
+  color: #fff;
+}
+
 .form-panel :focus-visible {
   outline-color: #fff;
 }
@@ -395,6 +403,71 @@
 
 .form-reps li[data-good="true"] strong {
   color: #ffc93c;
+}
+
+/* ── Guided workout ─────────────────────────────────────────────────────── */
+
+.form-show[data-alone="true"] {
+  grid-template-columns: minmax(0, 260px);
+  justify-content: center;
+}
+
+.guide-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.guide-plan li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 8px 16px 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #1b7a5c;
+}
+
+.guide-plan li[data-done="true"] {
+  background: none;
+}
+
+.guide-plan strong {
+  font-size: 1.1rem;
+}
+
+.guide-start {
+  position: sticky;
+  bottom: 0;
+}
+
+.guide-rest .form-total {
+  display: block;
+  font-size: clamp(8rem, 40vw, 12rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-bar {
+  height: 10px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #0f4f3c;
+}
+
+.guide-bar div {
+  height: 100%;
+  background: #ffc93c;
+  transform-origin: left;
+  transition: transform 0.3s linear;
+}
+
+.guide-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 @media (max-width: 900px) {
