@@ -235,14 +235,24 @@ export function TrainView({
     setPickerOpen(false);
   };
 
-  const weightFor = (slug) => {
+  const nextSetFor = (slug) => {
     const running = activeDraft?.exercises.findLast((e) => e.slug === slug);
-    const next = running?.sets.find((s) => !s.completed && !s.is_warmup);
-    return Number(
-      (next || running?.sets.at(-1) || getLastSetsForSlug(slug)[0])
-        ?.weight_kg || 0,
+    return (
+      running?.sets.find((s) => !s.completed && !s.is_warmup) ||
+      running?.sets.at(-1)
     );
   };
+
+  const weightFor = (slug) =>
+    Number((nextSetFor(slug) || getLastSetsForSlug(slug)[0])?.weight_kg || 0);
+
+  const targetFor = (slug) =>
+    Math.round(
+      Number(
+        nextSetFor(slug)?.reps ||
+          exercises.find((e) => e.slug === slug)?.default_reps,
+      ),
+    ) || 10;
 
   return (
     <div className="stack">
@@ -287,6 +297,7 @@ export function TrainView({
             exercises={exercises}
             initialSlug={formSlug === CHOOSE ? null : formSlug}
             weightFor={weightFor}
+            targetFor={targetFor}
             hasWorkout={Boolean(activeDraft)}
             onAdd={(exercise, set) => {
               onUpdateDraft(addCheckedSet(activeDraft, exercise, set));

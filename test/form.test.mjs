@@ -5,6 +5,7 @@ import {
   addCheckedSet,
   createHoldTimer,
   createRepCounter,
+  isTurnedRight,
   summariseSet,
 } from "../src/lib/form.js";
 import { demoJoints } from "../src/lib/formDemo.js";
@@ -96,6 +97,20 @@ for (const [slug, move] of counted) {
     else assert.match(notes[0], /more slowly/);
   });
 }
+
+test("setup: the picture and the words agree on where the phone goes", () => {
+  for (const [slug, move] of Object.entries(MOVES))
+    assert.match(move.place, new RegExp(move.phone), slug);
+});
+
+test("isTurnedRight: tells side-on from facing the phone", () => {
+  const side = landmarksAt(MOVES.barbell_curl, 0);
+  const front = landmarksAt(MOVES.lateral_raise, 0);
+  assert.equal(isTurnedRight(MOVES.barbell_curl, side, ASPECT), true);
+  assert.equal(isTurnedRight(MOVES.barbell_curl, front, ASPECT), false);
+  assert.equal(isTurnedRight(MOVES.lateral_raise, front, ASPECT), true);
+  assert.equal(isTurnedRight(MOVES.lateral_raise, side, ASPECT), false);
+});
 
 test("tips: name the actual problem", () => {
   const changed = (slug, demo, rep = {}) => {

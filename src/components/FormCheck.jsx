@@ -4,16 +4,24 @@ import {
   Check,
   ChevronLeft,
   Film,
+  Minus,
+  Plus,
   SwitchCamera,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { EXERCISE_CATEGORIES } from "../data/defaults";
-import { createHoldTimer, createRepCounter, summariseSet } from "../lib/form";
+import {
+  createHoldTimer,
+  createRepCounter,
+  isTurnedRight,
+  summariseSet,
+} from "../lib/form";
 import { MOVES } from "../lib/formMoves";
 import { getPoseDetector } from "../lib/pose";
 import { FormGuide } from "./FormGuide";
+import { FormSetup } from "./FormSetup";
 import { Modal } from "./Modal";
 
 const BONES = [
@@ -34,7 +42,13 @@ const BONES = [
 ];
 const HIDDEN_MS = 900;
 const LOST_START_MS = 2500;
+const WRONG_TURN_MS = 1000;
 const SAY_EVERY_SEC = 10;
+const TURN = {
+  side: "Turn your side to the phone",
+  front: "Turn to face the phone",
+  back: "Turn your back to the phone",
+};
 const CAN_SEE = "I can see you. Start when you are ready";
 
 function drawBody(canvas, video, landmarks) {
@@ -154,6 +168,37 @@ function Picker({ exercises, onPick }) {
   );
 }
 
+function Target({ isHold, value, onChange }) {
+  const step = isHold ? 5 : 1;
+  const unit = isHold ? "seconds" : "reps";
+  return (
+    <div className="form-target">
+      <span>Stop me at</span>
+      <button
+        type="button"
+        className="story-button"
+        aria-label={`Fewer ${unit}`}
+        disabled={value <= step}
+        onClick={() => onChange(value - step)}
+      >
+        <Minus size={20} />
+      </button>
+      <strong aria-live="polite">
+        {value} {unit}
+      </strong>
+      <button
+        type="button"
+        className="story-button"
+        aria-label={`More ${unit}`}
+        disabled={value >= 300}
+        onClick={() => onChange(value + step)}
+      >
+        <Plus size={20} />
+      </button>
+    </div>
+  );
+}
+
 function AddSet({ exercise, result, weight, hasWorkout, onAdd }) {
   const isHold = Boolean(MOVES[exercise.slug].hold);
   const isBodyweight = exercise.tracking_mode !== "weight_reps";
@@ -218,6 +263,7 @@ export function FormCheck({
   exercises,
   initialSlug,
   weightFor,
+  targetFor,
   hasWorkout,
   onAdd,
   onClose,
@@ -231,6 +277,11 @@ export function FormCheck({
   const [count, setCount] = useState(0);
   const [message, setMessage] = useState("");
   const [result, setResult] = useState(null);
+  const [target, setTarget] = useState(() =>
+    initialSlug ? targetFor(initialSlug) : 0,
+  );
+  const [stance, setStance] = useState({ isSeen: false, isTurned: false });
+  const [lastRep, setLastRep] = useState(null);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const runRef = useRef(null);
@@ -288,11 +339,13 @@ export function FormCheck({
     };
   };
 
-  const createRepHandler = () => {
+  const createRepHandler = (goal) => {
     const tell = createSpeaker();
     let lastSeen = null;
     let waitingSince = null;
-    return (state, time) => {
+    let turnedAt = null;
+    return (state, time, isTurned) => {
+      turnedAt = isTurned ? time : (turnedAt ?? time);
       if (state.status !== "hidden") lastSeen = time;
       lastSeen ??= time;
       if (state.status !== "ready") waitingSince = null;
@@ -300,23 +353,40 @@ export function FormCheck({
 
       if (state.status === "counted") {
         const total = state.reps.length;
-        const { note } = state.reps.at(-1);
+        const { note, lowerSec } = state.reps.at(-1);
+        const isGood = note === "Good rep";
+        const left = goal - total;
+        const cheer =
+          left === 0
+            ? "Set done"
+            : left === 1
+              ? "Last one"
+              : left === 2
+                ? "Two more"
+                : null;
         setCount(total);
-        setMessage(note);
+        setLastRep({
+          good: state.reps.filter((r) => r.note === "Good rep").length,
+          lowerSec,
+        });
+        setMessage(isGood && cheer ? cheer : note);
         if (soundRef.current)
-          say(note === "Good rep" ? `${total}` : `${total}. ${note}`);
+          say([total, !isGood && note, cheer].filter(Boolean).join(". "));
         tell(null);
+        if (left === 0) finish();
       } else if (state.status === "short") tell(move.further);
       else if (state.status === "hidden") {
         if (time - lastSeen > HIDDEN_MS) tell(stepBack(move));
       } else if (state.reps.length > 0) return;
+      else if (time - turnedAt > WRONG_TURN_MS) tell(TURN[move.view]);
+      else if (!isTurned) return;
       else if (state.status === "resting") tell(CAN_SEE);
       else if (waitingSince != null && time - waitingSince > LOST_START_MS)
         tell(move.begin);
     };
   };
 
-  const createHoldHandler = () => {
+  const createHoldHandler = (goal) => {
     const tell = createSpeaker();
     let lastSeen = null;
     let said = 0;
@@ -324,7 +394,10 @@ export function FormCheck({
       if (state.status !== "hidden") lastSeen = time;
       lastSeen ??= time;
       setCount(state.seconds);
-      if (state.status === "hidden") {
+      if (goal && state.seconds >= goal) {
+        tell("Set done", `${goal} seconds. Set done`);
+        finish();
+      } else if (state.status === "hidden") {
         if (time - lastSeen > HIDDEN_MS) tell(stepBack(move));
       } else if (state.status === "ready") tell(move.begin);
       else if (state.tip) tell(state.tip);
@@ -348,6 +421,8 @@ export function FormCheck({
     const isStale = () => runRef.current !== run;
     setError(null);
     setCount(0);
+    setLastRep(null);
+    setStance({ isSeen: false, isTurned: false });
     setMessage("Getting ready…");
     setIsFile(Boolean(file));
     setFacing(camera);
@@ -394,7 +469,11 @@ export function FormCheck({
         .catch(() => {});
 
       run.startedAt = performance.now();
-      const handle = move.hold ? createHoldHandler() : createRepHandler();
+      // A recorded video is always checked to its end
+      const goal = file ? null : target;
+      const handle = move.hold
+        ? createHoldHandler(goal)
+        : createRepHandler(goal);
       run.stopFrames = eachFrame(video, (mediaTime) => {
         if (isStale()) return;
         const now = performance.now();
@@ -403,13 +482,17 @@ export function FormCheck({
         run.frames += 1;
         // A recorded video keeps its own clock, so a slow device still times it right
         const time = file ? mediaTime : now;
-        const state = run.counter.push(
-          landmarks,
-          time,
-          video.videoWidth / video.videoHeight,
+        const aspect = video.videoWidth / video.videoHeight;
+        const state = run.counter.push(landmarks, time, aspect);
+        const isSeen = state.status !== "hidden";
+        const isTurned = isSeen && isTurnedRight(move, landmarks, aspect);
+        setStance((was) =>
+          was.isSeen === isSeen && was.isTurned === isTurned
+            ? was
+            : { isSeen, isTurned },
         );
         drawBody(canvasRef.current, video, landmarks);
-        handle(state, time);
+        handle(state, time, isTurned);
       });
     } catch (err) {
       if (isStale()) return undefined;
@@ -484,6 +567,7 @@ export function FormCheck({
           exercises={available}
           onPick={(next) => {
             setSlug(next);
+            setTarget(targetFor(next));
             setError(null);
             setStage("intro");
           }}
@@ -492,7 +576,10 @@ export function FormCheck({
 
       {stage === "intro" && (
         <div className="form-intro">
-          <FormGuide key={slug} move={move} isMoving={!move.hold} />
+          <div className="form-show">
+            <FormGuide key={slug} move={move} isMoving={!move.hold} />
+            <FormSetup move={move} />
+          </div>
           <div className="card-stack">
             <p className="form-lead">{move.place}</p>
             <p>
@@ -506,6 +593,11 @@ export function FormCheck({
                 {error}
               </p>
             )}
+            <Target
+              isHold={Boolean(move.hold)}
+              value={target}
+              onChange={setTarget}
+            />
             <button
               type="button"
               className="btn btn-primary"
@@ -537,7 +629,35 @@ export function FormCheck({
             <canvas ref={canvasRef} />
             <strong className="form-count" aria-hidden="true">
               {count}
+              {!isFile && <small>of {target}</small>}
             </strong>
+          </div>
+          <div className="form-strip">
+            {count === 0 && (
+              <div className="form-stance">
+                <FormGuide move={move} still={0} />
+                <ul>
+                  <li data-ok={stance.isSeen}>In the picture</li>
+                  <li data-ok={stance.isTurned}>Turned the right way</li>
+                </ul>
+              </div>
+            )}
+            {lastRep && (
+              <dl className="form-stats">
+                <div>
+                  <dt>Good reps</dt>
+                  <dd>
+                    {lastRep.good} of {count}
+                  </dd>
+                </div>
+                {!move.untimed && (
+                  <div>
+                    <dt>Last lowering</dt>
+                    <dd>{lastRep.lowerSec.toFixed(1)}s</dd>
+                  </div>
+                )}
+              </dl>
+            )}
           </div>
           <p className="form-message" role="status">
             {message}

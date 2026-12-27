@@ -577,5 +577,22 @@ export const MOVES = {
   },
 };
 
-for (const move of Object.values(MOVES))
+// Everything else is filmed from chest height
+const PHONE_AT = {
+  barbell_squat: "hip",
+  bulgarian_split_squat: "hip",
+  walking_lunge: "hip",
+  rdl: "hip",
+  deadlift: "hip",
+  barbell_row: "hip",
+  db_row: "hip",
+  hanging_leg_raise: "hip",
+  leg_extension: "knee",
+  push_ups: "floor",
+  plank: "floor",
+};
+
+for (const [slug, move] of Object.entries(MOVES)) {
   move.quick = move.lower === "out" ? QUICK_OUT : QUICK_BACK;
+  move.phone = PHONE_AT[slug] || "chest";
+}

@@ -144,9 +144,51 @@
   gap: 20px;
 }
 
-.form-intro .form-guide {
-  align-self: center;
-  width: min(100%, 300px);
+.form-show {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.form-setup {
+  display: grid;
+  grid-column: span 2;
+  grid-template-columns: subgrid;
+}
+
+.form-setup svg {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-md);
+  background: #1b7a5c;
+}
+
+.form-setup figcaption {
+  margin-top: 8px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.form-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.form-target span {
+  flex: 1;
+}
+
+.form-target strong {
+  min-width: 6.4em;
+  font-size: 1.3rem;
+  text-align: center;
+}
+
+.form-target button:disabled {
+  opacity: 0.4;
 }
 
 .form-error {
@@ -200,6 +242,74 @@
   letter-spacing: -0.05em;
   line-height: 1.02;
   text-align: center;
+}
+
+.form-count small {
+  display: block;
+  padding-bottom: 0.4em;
+  font-size: 1.4rem;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.form-strip {
+  min-height: 72px;
+}
+
+.form-stance {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.form-stance .form-guide {
+  width: 72px;
+}
+
+.form-stance ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.form-stance li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-stance li::before {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  content: "";
+}
+
+.form-stance li[data-ok="true"]::before {
+  border-color: #ffc93c;
+  background: #ffc93c;
+}
+
+.form-stats {
+  display: flex;
+  gap: 8px;
+}
+
+.form-stats div {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.form-stats dd {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .form-message {
@@ -314,6 +424,16 @@
     border-radius: 0;
     padding: calc(12px + env(safe-area-inset-top, 0px)) 14px
       calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .form-show {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-show > .form-guide {
+    grid-column: span 2;
+    justify-self: center;
+    width: min(56%, 24dvh);
   }
 
   .form-choices {

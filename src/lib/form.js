@@ -105,6 +105,30 @@ function createMeasure({ needs, both }) {
   };
 }
 
+// Shoulder width in lengths of the upper body: about 0.7 from the front, near 0 from the side
+const SIDE_ON_MAX = 0.5;
+const FACING_MIN = 0.4;
+
+/** Is the person turned the way this exercise is filmed? */
+export function isTurnedRight(move, landmarks, aspect = 1) {
+  const seen = (i) => landmarks[i]?.visibility >= MIN_VISIBILITY;
+  const apart = (a, b) =>
+    Math.hypot(
+      (landmarks[a].x - landmarks[b].x) * aspect,
+      landmarks[a].y - landmarks[b].y,
+    );
+  const { left, right } = SIDES;
+  const near = [left, right].find((s) => seen(s.shoulder) && seen(s.hip));
+  // Without the upper body in the picture there is nothing to judge
+  if (!near) return true;
+  const isBoth = seen(left.shoulder) && seen(right.shoulder);
+  const width = isBoth
+    ? apart(left.shoulder, right.shoulder) /
+      (apart(near.shoulder, near.hip) || 1)
+    : 0;
+  return move.view === "side" ? width < SIDE_ON_MAX : width > FACING_MIN;
+}
+
 function createSmoother() {
   let last = null;
   let lastTime = 0;

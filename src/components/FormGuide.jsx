@@ -153,8 +153,8 @@ function frameOf(move) {
   return { x: x - (size - w) / 2, y: y - (size - h), w: size, h: size };
 }
 
-function useLoop(isMoving) {
-  const [t, setT] = useState(isMoving ? 0 : 1);
+function useLoop(isMoving, still) {
+  const [t, setT] = useState(isMoving ? 0 : still);
   useEffect(() => {
     if (
       !isMoving ||
@@ -175,8 +175,8 @@ function useLoop(isMoving) {
 }
 
 /** A person doing the exercise, drawn from the same angles the counter is tested with. */
-export function FormGuide({ move, isMoving = false }) {
-  const t = useLoop(isMoving);
+export function FormGuide({ move, isMoving = false, still = 1 }) {
+  const t = useLoop(isMoving, still);
   const { near, far } = demoJoints(move, t);
   const isSide = move.view === "side";
   const box = frameOf(move);
