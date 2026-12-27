@@ -62,6 +62,19 @@ The player in `src/lib/demo3d/` and the files in `public/demo3d/` come from [tal
 
 Settings → Account → Delete my account needs the function `delete-account`: deploy both files, `index.ts` and `core.ts`, and keep the legacy JWT check off. It removes only the account that is signed in. The privacy page is `public/privacy.html`; change its "Questions" line if people should write to a set address.
 
+## Reminders
+
+Settings → Reminders sends at most one message a day to each device that turned it on: rest after a hard day, a nudge after three quiet days, what is left of the week, or a cheer when the gym target is reached. Nothing is sent after exercise that day. On iPhone the app has to be on the Home Screen.
+
+To set it up:
+
+1. Run `src/data/migrations/008_push.sql` in the Supabase SQL Editor.
+2. Make a key pair with `npx web-push generate-vapid-keys`, and any long random text for the schedule.
+3. In Edge Functions → Secrets add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET` (the random text). Never put these in Git.
+4. Deploy the function `send-reminders` with `index.ts`, `core.ts` and `hard.ts`, and keep the legacy JWT check off.
+5. In Project Settings → Vault add `project_url` (the project address) and `reminder_cron_secret` (the same random text).
+6. Run `src/data/migrations/009_reminder_schedule.sql`.
+
 ## Password reset
 
 In Supabase → Authentication → URL Configuration, the site URL must be the live address, and `https://fitness-level.vercel.app/?reset=1` must be an allowed redirect.

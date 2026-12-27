@@ -13,6 +13,7 @@ import {
   isTrainingActivity,
   formatDuration,
 } from "./metrics.js";
+import { isHardSession } from "../../supabase/functions/send-reminders/hard.ts";
 
 /**
  * Derive current biological state & dynamic UI aura theme.
@@ -35,11 +36,8 @@ export function computeReadinessTheme({
   const last24hCardio = recentActivities.filter(
     (a) => now - new Date(a.started_at).getTime() < 28 * 3600 * 1000,
   );
-  const hadHardTrekOrMatch = last24hCardio.some(
-    (a) =>
-      (a.activity_type === "trekking" && (a.duration_sec || 0) >= 7200) ||
-      (a.peak_hr || 0) >= 168 ||
-      (a.effort || 0) >= 4,
+  const hadHardTrekOrMatch = last24hCardio.some((a) =>
+    isHardSession(a, recentActivities),
   );
 
   const sleepScore =

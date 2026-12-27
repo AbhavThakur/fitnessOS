@@ -1021,6 +1021,28 @@ async function invokeAuthedFunction(functionName, body) {
 export const deleteAccount = () =>
   invokeAuthedFunction("delete-account", { confirm: "DELETE" });
 
+export const reminderAction = (action, extra = {}) =>
+  invokeAuthedFunction("send-reminders", { action, ...extra });
+
+const reminders = () => getSupabase().from("push_subscriptions");
+const check = ({ data, error }) => {
+  if (error) throw error;
+  return data;
+};
+
+export const loadReminder = async (endpoint) =>
+  check(
+    await reminders()
+      .select("remind_hour, tone")
+      .eq("endpoint", endpoint)
+      .maybeSingle(),
+  );
+export const saveReminder = async (row) => check(await reminders().insert(row));
+export const updateReminder = async (endpoint, patch) =>
+  check(await reminders().update(patch).eq("endpoint", endpoint));
+export const deleteReminder = async (endpoint) =>
+  check(await reminders().delete().eq("endpoint", endpoint));
+
 export function intervalsStatus() {
   return invokeAuthedFunction("intervals-sync", { action: "status" });
 }

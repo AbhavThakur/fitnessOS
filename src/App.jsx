@@ -75,6 +75,7 @@ import {
 import { countWeekStreak } from "./lib/trends";
 import { applyTheme, loadTheme, saveTheme } from "./lib/theme";
 import { parseBackup } from "./lib/backup";
+import { forgetDevice } from "./lib/push";
 import {
   clearLocalAccount,
   loadCachedData,
@@ -1183,6 +1184,8 @@ export function App() {
   // Signing out here must not sign out the person's other devices
   const leaveAccount = async (message) => {
     const supabase = getSupabase();
+    // Reminders about this account must not reach the next person on this device
+    await forgetDevice().catch(() => {});
     await supabase?.auth.signOut({ scope: "local" });
     setActiveDraft(null);
     setData(EMPTY_STATE);

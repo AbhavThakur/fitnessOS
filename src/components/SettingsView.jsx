@@ -25,6 +25,7 @@ import { ConnectWatch } from "./ConnectWatch";
 import { DeleteAccount } from "./DeleteAccount";
 import { InstallApp } from "./InstallApp";
 import { PageBanner } from "./PageBanner";
+import { ReminderCard } from "./ReminderCard";
 
 const THIS_YEAR = new Date().getFullYear();
 const shortDate = (iso) =>
@@ -491,6 +492,11 @@ export function SettingsView({
               onSynced={onSynced}
               onChange={onWatchChange}
             />
+          </section>
+
+          <section className="card card-stack">
+            <h2>Reminders</h2>
+            <ReminderCard onToast={onToast} />
           </section>
 
           <section className="card card-stack">
