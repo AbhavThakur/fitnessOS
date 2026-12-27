@@ -87,8 +87,14 @@ test("counter: counts and times good reps", () => {
     reps.map((r) => r.note),
     ["Good rep", "Good rep", "Good rep"],
   );
-  assert.ok(Math.abs(reps[0].lowerSec - 2) < 0.6, String(reps[0].lowerSec));
-  assert.ok(Math.abs(reps[0].riseSec - 1) < 0.4, String(reps[0].riseSec));
+  for (const r of reps) {
+    assert.ok(Math.abs(r.lowerSec - 1.8) < 0.3, String(r.lowerSec));
+    assert.ok(Math.abs(r.riseSec - 0.9) < 0.3, String(r.riseSec));
+  }
+});
+
+test("counter: a steady 1.2 second descent is not called too fast", () => {
+  assert.equal(play([{ down: 1.2 }]).reps[0].note, "Good rep");
 });
 
 test("counter: gives the same count on a slow or shaky camera", () => {

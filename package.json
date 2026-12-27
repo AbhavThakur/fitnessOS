@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@supabase/supabase-js": "^2.116.0",
     "framer-motion": "^15.0.3",
     "lucide-react": "^1.45.0",

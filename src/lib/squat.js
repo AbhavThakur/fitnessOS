@@ -12,8 +12,10 @@ const STANDING_KNEE = 158;
 const STARTED_KNEE = 140;
 const COUNTED_KNEE = 115;
 const PARALLEL_THIGH = 10;
-const FAST_LOWERING_SEC = 1;
+const FAST_LOWERING_SEC = 0.8;
 const BIG_LEAN = 50;
+const TALL_MARGIN = 5;
+const BOTTOM_MARGIN = 2;
 
 const degrees = (rad) => (rad * 180) / Math.PI;
 
@@ -40,9 +42,7 @@ export function measureSquat(landmarks, aspect = 1) {
     knee: degrees(Math.acos(Math.min(1, Math.max(-1, cos)))),
     // 90 is standing, 0 is a level thigh, below 0 the hip is under the knee
     thigh: degrees(Math.atan2(-thigh.y, Math.abs(thigh.x))),
-    lean: degrees(
-      Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y),
-    ),
+    lean: degrees(Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y)),
   };
 }
 
@@ -60,11 +60,13 @@ export function createSquatCounter() {
   let lastSeen = null;
   let current = null;
   let standingAt = null;
+  let tallest = 0;
 
   const forget = () => {
     smooth = null;
     current = null;
     standingAt = null;
+    tallest = 0;
   };
 
   const push = (landmarks, time, aspect) => {
@@ -85,7 +87,10 @@ export function createSquatCounter() {
     if (smooth.knee >= STANDING_KNEE) {
       const done = current;
       current = null;
-      standingAt = time;
+      if (done) tallest = 0;
+      tallest = Math.max(tallest, smooth.knee);
+      // Lowering starts when the knees leave their straightest, not at the limit above
+      if (smooth.knee >= tallest - TALL_MARGIN) standingAt = time;
       if (!done) return { status: "standing", reps, ...smooth };
       if (done.knee > COUNTED_KNEE)
         return { status: "shallow", reps, ...smooth };
@@ -93,7 +98,10 @@ export function createSquatCounter() {
         knee: Math.round(done.knee),
         thigh: Math.round(done.thigh),
         lean: Math.round(done.lean),
-        lowerSec: (done.bottomAt - done.startedAt) / 1000,
+        lowerSec:
+          (done.path.find((p) => p.knee <= done.knee + BOTTOM_MARGIN).time -
+            done.startedAt) /
+          1000,
         riseSec: (time - done.bottomAt) / 1000,
       };
       reps.push({ ...rep, note: rateRep(rep) });
@@ -102,9 +110,10 @@ export function createSquatCounter() {
 
     // A set only starts from standing, so sitting into frame is not half a rep
     if (!current && standingAt != null && smooth.knee < STARTED_KNEE)
-      current = { startedAt: standingAt, bottomAt: time, ...smooth };
+      current = { startedAt: standingAt, bottomAt: time, path: [], ...smooth };
     if (!current) return { status: "ready", reps, ...smooth };
 
+    current.path.push({ time, knee: smooth.knee });
     if (smooth.knee < current.knee) {
       current.knee = smooth.knee;
       current.bottomAt = time;

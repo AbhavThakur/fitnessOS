@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { lazy, Suspense, useState, useEffect } from "react";
 import {
+  Camera,
   Play,
   Plus,
   Trash2,
@@ -24,6 +25,11 @@ import {
 } from "../lib/metrics";
 import { SmoothTrendChart } from "./Charts";
 import { Modal } from "./Modal";
+import { SquatGuide } from "./SquatGuide";
+
+const SquatCheck = lazy(() =>
+  import("./SquatCheck").then((m) => ({ default: m.SquatCheck })),
+);
 
 // Bumper plate colours, with the text that reads on each
 const PLATES = [
@@ -66,6 +72,7 @@ export function TrainView({
     exerciseRecords[0]?.slug || "bench_press",
   );
   const [finishing, setFinishing] = useState(false);
+  const [squatOpen, setSquatOpen] = useState(false);
 
   const effectiveSubTab = !activeDraft && subTab === "live" ? "splits" : subTab;
 
@@ -260,6 +267,32 @@ export function TrainView({
           <Calculator size={16} /> Plate maths
         </button>
       </div>
+
+      {squatOpen && (
+        <Suspense fallback={null}>
+          <SquatCheck onClose={() => setSquatOpen(false)} />
+        </Suspense>
+      )}
+
+      {effectiveSubTab === "splits" && (
+        <section className="paint court squat-invite">
+          <div>
+            <h2>Check your squat</h2>
+            <p>
+              Squat in front of your phone and hear every rep counted, with one
+              tip for the next set.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setSquatOpen(true)}
+            >
+              <Camera size={18} /> Open squat check
+            </button>
+          </div>
+          <SquatGuide />
+        </section>
+      )}
 
       {/* ── LIVE WORKOUT LOGGER ─────────────────────────────────────────── */}
       {effectiveSubTab === "live" && activeDraft && (
