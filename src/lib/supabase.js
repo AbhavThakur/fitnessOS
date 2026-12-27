@@ -1041,6 +1041,26 @@ export function intervalsDisconnect() {
   return invokeAuthedFunction("intervals-sync", { action: "disconnect" });
 }
 
+export const fitbitAction = (action, extra = {}) =>
+  invokeAuthedFunction("fitbit-sync", { action, ...extra });
+
+/** Which service brings in the watch data: "intervals", "fitbit" or none. */
+export async function watchStatus() {
+  const intervals = await intervalsStatus();
+  if (intervals.connected) return { ...intervals, service: "intervals" };
+  // The Fitbit function may not be on the server yet, and the app works without it
+  const fitbit = await fitbitAction("status").catch(() => ({}));
+  return {
+    connected: Boolean(fitbit.connected),
+    lastSyncedAt: fitbit.lastSyncedAt || null,
+    service: fitbit.connected ? "fitbit" : null,
+    isFitbitReady: Boolean(fitbit.available),
+  };
+}
+
+export const watchSync = (service) =>
+  service === "fitbit" ? fitbitAction("sync") : intervalsRunSync();
+
 export function coachStatus() {
   return invokeAuthedFunction("coach", { action: "status" });
 }

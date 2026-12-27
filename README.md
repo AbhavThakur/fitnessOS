@@ -40,6 +40,18 @@ The coach's ready-made questions and the week/month recap run on the device and 
 
 Name, email, workout titles, notes and routes are never added to the numbers that are sent.
 
+## Fitbit and Pixel Watch (Google Health API)
+
+Until these steps are done, the app shows Fitbit as "Not possible yet".
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Health API**.
+2. Under **Google Auth Platform**, set up the consent screen: name `fitnessOS`, user type **External**. Under **Data Access**, add `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly` and `googlehealth.sleep.readonly`.
+3. Under **Clients**, create a **Web application** client with the redirect address `https://fitness-level.vercel.app/` (with the slash at the end).
+4. Under **Audience**, add each person's personal Google account as a test user. While the status is "Testing", Google asks everyone to connect again every 7 days; "In production" does not. Up to 100 people can use it without Google's paid review.
+5. In Supabase, run `src/data/migrations/007_fitbit.sql` in the SQL Editor.
+6. In Supabase → Edge Functions → Secrets, add `GOOGLE_HEALTH_CLIENT_ID` and `GOOGLE_HEALTH_CLIENT_SECRET`. Never put the secret in the app or in Git.
+7. Deploy the function `fitbit-sync` with both files, `index.ts` and `core.ts`, and keep the legacy JWT check off. The function checks the user itself.
+
 ## Amazfit T-Rex 3 Sync Architecture (100% Free)
 
 - **Primary automated sync (zero watch code):** Zepp App → **Intervals.icu** (free tier, official Zepp 3rd-party link) → `intervals-sync` Supabase Edge Function pulls both completed workouts (hikes, badminton, runs) **and** daily wellness (Sleep, HRV, RHR, Steps, CTL/ATL) using your free personal API key from `intervals.icu → Settings → Developer Settings`.

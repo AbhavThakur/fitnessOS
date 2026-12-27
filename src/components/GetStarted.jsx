@@ -4,7 +4,6 @@ import { ConnectWatch } from "./ConnectWatch";
 import { InstallApp } from "./InstallApp";
 import { Modal } from "./Modal";
 
-const NOT_CONNECTED = { connected: false };
 const TITLES = {
   install: "Put fitnessOS on your home screen",
   connect: "Connect your watch",
@@ -56,7 +55,6 @@ export function GetStarted({
         />
       ) : (
         <ConnectWatch
-          initial={NOT_CONNECTED}
           onToast={onToast}
           onSynced={onSynced}
           onChange={(value) => {

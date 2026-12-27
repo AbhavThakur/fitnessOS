@@ -5,6 +5,9 @@ project_id = "mscsbdumocsvlrbfchwm"
 [functions.intervals-sync]
 verify_jwt = false
 
+[functions.fitbit-sync]
+verify_jwt = false
+
 [functions.watch-telemetry-ingest]
 verify_jwt = false
 

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Link2, RefreshCw } from "lucide-react";
 import {
+  fitbitAction,
   intervalsConnect,
   intervalsDisconnect,
-  intervalsRunSync,
-  intervalsStatus,
+  watchStatus,
+  watchSync,
 } from "../lib/supabase";
+import { takeGoogleReturn } from "../lib/googleReturn";
 
 const TRACKERS = [
   {
@@ -21,28 +23,26 @@ const TRACKERS = [
   {
     key: "fitbit",
     title: "Fitbit or Pixel Watch",
-    text: "Not possible yet.",
+    text: "Connects through your Google account.",
   },
 ];
 
-/** `initial` skips asking the server when the caller already knows the status. */
-export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
-  const [info, setInfo] = useState(initial);
+export function ConnectWatch({ onToast, onSynced, onChange }) {
+  const [info, setInfo] = useState(null);
   const [error, setError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [tracker, setTracker] = useState("");
   const [apiKey, setApiKey] = useState("");
 
   useEffect(() => {
-    if (initial) return undefined;
     let isActive = true;
-    intervalsStatus()
+    watchStatus()
       .then((res) => isActive && setInfo(res))
       .catch((err) => isActive && setError(err.message || "Try again later."));
     return () => {
       isActive = false;
     };
-  }, [initial]);
+  }, []);
 
   const run = async (action) => {
     setIsBusy(true);
@@ -56,19 +56,52 @@ export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
     }
   };
 
-  const sync = async () => {
-    const res = await intervalsRunSync({ lookbackDays: 60 });
-    setInfo((was) => ({
-      ...was,
-      connected: true,
-      lastSyncedAt: res.lastSyncedAt,
-    }));
+  const sync = async (service) => {
+    const res = await watchSync(service);
+    setInfo((was) => ({ ...was, lastSyncedAt: res.lastSyncedAt }));
     onToast(
       `Got ${res.activitiesCount} activities and ${res.wellnessCount} days of sleep and recovery.`,
       "success",
     );
+    if (res.isPartial)
+      setError(
+        "Google did not share everything. To get the rest, disconnect, connect again and tick all the boxes.",
+      );
     await onSynced(res.lastSyncedAt);
   };
+
+  const finishConnect = async (service) => {
+    setInfo((was) => ({
+      ...was,
+      connected: true,
+      service,
+      lastSyncedAt: null,
+    }));
+    onChange?.(true);
+    await sync(service);
+  };
+
+  // Google sends people back to the app with an answer, once per sign-in
+  const isLoaded = Boolean(info);
+  useEffect(() => {
+    const answer = isLoaded && takeGoogleReturn();
+    if (!answer) return;
+    setTracker("fitbit");
+    run(async () => {
+      if (!answer.code) throw new Error("Google sign-in was cancelled.");
+      await fitbitAction("finish", { state: answer.state, code: answer.code });
+      await finishConnect("fitbit");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoaded]);
+
+  const openGoogle = () =>
+    run(async () => {
+      const { url } = await fitbitAction("start", {
+        redirectUri: `${window.location.origin}/`,
+      });
+      window.location.assign(url);
+    });
 
   const connect = () =>
     run(async () => {
@@ -82,15 +115,14 @@ export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
         );
       }
       setApiKey("");
-      setInfo({ connected: true, lastSyncedAt: null });
-      onChange?.(true);
-      await sync();
+      await finishConnect("intervals");
     });
 
   const disconnect = () =>
     run(async () => {
-      await intervalsDisconnect();
-      setInfo({ connected: false });
+      if (info.service === "fitbit") await fitbitAction("disconnect");
+      else await intervalsDisconnect();
+      setInfo(await watchStatus());
       onChange?.(false);
       onToast("Watch disconnected. The data you have stays here.", "info");
     });
@@ -107,7 +139,8 @@ export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
     return (
       <>
         <p>
-          Connected through Intervals.icu.{" "}
+          Connected through{" "}
+          {info.service === "fitbit" ? "Google Health" : "Intervals.icu"}.{" "}
           {info.lastSyncedAt
             ? `Last update: ${new Date(info.lastSyncedAt).toLocaleString()}.`
             : isBusy
@@ -120,7 +153,7 @@ export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
             type="button"
             className="btn btn-primary"
             disabled={isBusy}
-            onClick={() => run(sync)}
+            onClick={() => run(() => sync(info.service))}
           >
             <RefreshCw size={16} /> {isBusy ? "Updating…" : "Update now"}
           </button>
@@ -160,13 +193,49 @@ export function ConnectWatch({ initial = null, onToast, onSynced, onChange }) {
             />
             <span>
               <strong>{t.title}</strong>
-              <span className="small muted">{t.text}</span>
+              <span className="small muted">
+                {t.key === "fitbit" && !info.isFitbitReady
+                  ? "Not possible yet."
+                  : t.text}
+              </span>
             </span>
           </label>
         ))}
       </fieldset>
 
-      {tracker === "fitbit" && (
+      {tracker === "fitbit" && info.isFitbitReady && (
+        <>
+          <ol className="how-to">
+            <li>
+              Open the Google Health app on your phone and sign in with your
+              personal Google account.
+            </li>
+            <li>
+              Tap the button below, choose the same account and tick all the
+              boxes.
+            </li>
+            <li>
+              Google may say it has not checked this app. Tap “Advanced”, then
+              “Go to fitnessOS”.
+            </li>
+          </ol>
+          <p className="small muted">
+            fitnessOS reads your workouts, steps, sleep and heart rate. It
+            cannot change anything in your Google account.
+          </p>
+          {errorBox}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={isBusy}
+            onClick={openGoogle}
+          >
+            <Link2 size={17} /> {isBusy ? "Connecting…" : "Connect with Google"}
+          </button>
+        </>
+      )}
+
+      {tracker === "fitbit" && !info.isFitbitReady && (
         <p>
           fitnessOS cannot read Fitbit data yet. Until then, log your weight,
           walks and workouts by hand. The camera and the workouts work without a

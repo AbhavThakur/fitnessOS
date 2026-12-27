@@ -47,10 +47,13 @@ export function getCurrentMonthRange(now = new Date()) {
   return { start, end };
 }
 
+/** Recorded by a watch and synced, not typed in by hand. */
+export const isFromWatch = (a) => a.source === "zepp" || a.source === "fitbit";
+
 /** The watch auto-records walks and 3-minute bike hops, which are not workouts. */
 export function isTrainingActivity(a) {
   if (a.activity_type === "walking") return false;
-  return a.source !== "zepp" || (Number(a.duration_sec) || 0) >= 1200;
+  return !isFromWatch(a) || (Number(a.duration_sec) || 0) >= 1200;
 }
 
 /** A gym session worn on the watch and also logged in the app is one workout. */
@@ -60,7 +63,7 @@ export function dropLoggedWatchGym(activities = [], workoutSessions = []) {
   );
   return activities.filter(
     (a) =>
-      a.source !== "zepp" ||
+      !isFromWatch(a) ||
       a.activity_type !== "gym" ||
       !loggedDays.has(new Date(a.started_at).toDateString()),
   );
@@ -79,7 +82,7 @@ export function findWatchGym(session, activities = []) {
     activities
       .filter(
         (a) =>
-          a.source === "zepp" &&
+          isFromWatch(a) &&
           a.activity_type === "gym" &&
           new Date(a.started_at).toDateString() === day,
       )

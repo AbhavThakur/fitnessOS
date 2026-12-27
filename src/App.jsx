@@ -49,8 +49,8 @@ import {
   saveWorkoutDraft,
   loadWorkoutDraft,
   clearWorkoutDraft,
-  intervalsStatus,
-  intervalsRunSync,
+  watchStatus,
+  watchSync,
 } from "./lib/supabase";
 import {
   getCurrentWeekRange,
@@ -60,7 +60,7 @@ import {
   computeBodyCompDeltas,
   suggestNextTarget,
   dropLoggedWatchGym,
-  getIntervalsId,
+  isFromWatch,
   isTrainingActivity,
   pickNextRoutine,
 } from "./lib/metrics";
@@ -84,6 +84,7 @@ import { AuthScreen } from "./components/AuthScreen";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Overview } from "./components/Overview";
 import { isInstalled, startSteps, thisDevice } from "./lib/install";
+import { catchGoogleReturn } from "./lib/googleReturn";
 import { TopBar } from "./components/TopBar";
 import { QuickLogDrawer } from "./components/QuickLogDrawer";
 import { ScreenSkeleton } from "./components/Skeleton";
@@ -145,6 +146,7 @@ const SIDEBAR_KEY = "fitnessos_sidebar";
 const AUTO_SYNC_MS = 5 * 60000;
 const LAST_BACKUP_KEY = "fitnessos_last_backup";
 const startedKey = (userId) => `fitnessos_started_${userId}`;
+const isBackFromGoogle = catchGoogleReturn();
 
 const isOfflineError = (err) =>
   !navigator.onLine ||
@@ -445,12 +447,13 @@ export function App() {
       lastCheckRef.current = Date.now();
       setSyncing(true);
       try {
-        const status = await intervalsStatus();
+        const status = await watchStatus();
         setWatchConnected(status.connected);
         let syncedAt = status.lastSyncedAt;
         const age = Date.now() - new Date(syncedAt || 0).getTime();
         const shouldSync = status.connected && (manual || age >= AUTO_SYNC_MS);
-        if (shouldSync) syncedAt = (await intervalsRunSync()).lastSyncedAt;
+        if (shouldSync)
+          syncedAt = (await watchSync(status.service)).lastSyncedAt;
         setLastSyncedAt(status.connected ? syncedAt : null);
         if (manual) {
           await refreshData({ id: activeUserId });
@@ -480,7 +483,7 @@ export function App() {
             pushToast(`Could not get watch data: ${err.message}`, "error");
           await refreshData({ id: activeUserId });
         } else {
-          console.warn("Automatic Intervals.icu sync failed:", err.message);
+          console.warn("Automatic watch sync failed:", err.message);
         }
       } finally {
         syncBusyRef.current = false;
@@ -513,6 +516,10 @@ export function App() {
   useEffect(() => {
     if (!loadedUserId || watchConnected === null || isTraining) return;
     if (localStorage.getItem(startedKey(loadedUserId))) return;
+    if (isBackFromGoogle) {
+      localStorage.setItem(startedKey(loadedUserId), "1");
+      return;
+    }
     const steps = startSteps({
       device: thisDevice(),
       installed: isInstalled(),
@@ -928,8 +935,8 @@ export function App() {
   const handleDeleteActivity = (a) => {
     setConfirmState({
       title: `Delete "${a.title}"?`,
-      message: getIntervalsId(a)
-        ? "This removes it from fitnessOS. It stays in Zepp and Intervals.icu."
+      message: isFromWatch(a)
+        ? "This removes it from fitnessOS. It stays in the app of your watch."
         : "This removes the entry permanently.",
       confirmLabel: "Delete",
       onConfirm: async () => {
@@ -940,7 +947,7 @@ export function App() {
           activities: prev.activities.filter((x) => x.id !== a.id),
         }));
         try {
-          if (getIntervalsId(a)) {
+          if (isFromWatch(a)) {
             // A deleted row would come back on the next sync, so keep it hidden instead
             await updateActivity(session.user.id, a.id, {
               metadata: { ...a.metadata, hidden: true },
