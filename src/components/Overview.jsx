@@ -1,5 +1,11 @@
 import React, { lazy, Suspense, useMemo, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Plus, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Plus,
+  Share2,
+  Sparkles,
+} from "lucide-react";
 import { getActivityMeta } from "../data/defaults";
 import {
   pickNextRoutine,
@@ -43,6 +49,9 @@ import { TrendChart } from "./TrendChart";
 import { BodyGoalsCard } from "./BodyGoalsCard";
 import { SessionRow } from "./SessionRow";
 
+const ShareSheet = lazy(() =>
+  import("./ShareSheet").then((m) => ({ default: m.ShareSheet })),
+);
 const RecapStory = lazy(() =>
   import("./RecapStory").then((m) => ({ default: m.RecapStory })),
 );
@@ -96,9 +105,19 @@ export function Overview({
 }) {
   const [openRecap, setOpenRecap] = useState(null);
   const [isCustomising, setIsCustomising] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [coach, setCoach] = useState(null);
   const customTypes = profile?.custom_activity_types || [];
   const weekStartsOn = profile?.week_starts_on || "monday";
+  const shareData = useMemo(
+    () => ({
+      workoutSessions,
+      activities: allActivities,
+      weekStartsOn,
+      customTypes: profile?.custom_activity_types || [],
+    }),
+    [workoutSessions, allActivities, weekStartsOn, profile?.custom_activity_types],
+  );
   const activities = useMemo(
     () => allActivities.filter(isTrainingActivity),
     [allActivities],
@@ -424,6 +443,13 @@ export function Overview({
               ))}
             </div>
           )}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setIsSharing(true)}
+          >
+            <Share2 size={17} /> Share my progress
+          </button>
           <section className="card coach-ask">
             <div className="row">
               <span className="coach-orb" aria-hidden="true">
@@ -512,6 +538,13 @@ export function Overview({
       </div>
 
       <Suspense fallback={null}>
+        {isSharing && (
+          <ShareSheet
+            data={shareData}
+            onToast={onToast}
+            onClose={() => setIsSharing(false)}
+          />
+        )}
         {openRecap && (
           <RecapStory
             recap={openRecap.recap}

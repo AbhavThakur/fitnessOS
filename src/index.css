@@ -1431,6 +1431,15 @@ h3 {
   margin-left: auto;
 }
 
+.share-card {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(56vh, 520px);
+  margin: 0 auto;
+  border-radius: var(--radius-lg);
+}
+
 .avatar-preview {
   flex: none;
   height: 230px;
