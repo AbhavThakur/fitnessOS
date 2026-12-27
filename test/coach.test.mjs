@@ -48,6 +48,13 @@ test("computeFitness: explains fitness against fatigue in plain words", () => {
   assert.equal(computeFitness(rows.slice(1), now), null);
 });
 
+test("computeFitness: fades to today's values as Intervals.icu does", () => {
+  const rows = [{ wellness_date: "2026-12-26", ctl: 10.4, atl: 35.5 }];
+  const today = computeFitness(rows, new Date(2026, 11, 27, 9));
+  assert.equal(today.fitness, 10);
+  assert.equal(today.fatigue, 31);
+});
+
 test("buildWeeklyReview: compares the same days of both weeks", () => {
   const gym = (day, minutes = 60) => ({
     started_at: new Date(2026, 11, day, 12).toISOString(),

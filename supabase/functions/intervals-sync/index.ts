@@ -178,9 +178,10 @@ Deno.serve(async (req) => {
       );
       const includeStrength = Boolean(body.includeStrength);
       const now = new Date();
+      const lookbackStart = new Date(now.getTime() - lookbackDays * 86400000);
       const oldestDate = conn.last_synced_at
         ? new Date(new Date(conn.last_synced_at).getTime() - 7 * 86400000)
-        : new Date(now.getTime() - lookbackDays * 86400000);
+        : lookbackStart;
       const oldest = isoDate(oldestDate);
       // UTC "today" is still yesterday during the morning in India
       const newest = isoDate(new Date(now.getTime() + 14 * 3600000));
@@ -194,8 +195,9 @@ Deno.serve(async (req) => {
             headers: { Authorization: auth },
           },
         ),
+        // Past days get filled in late, and these rows are safe to overwrite
         fetch(
-          `https://intervals.icu/api/v1/athlete/${aid}/wellness?oldest=${oldest}&newest=${newest}&cols=steps,sleepScore,restingHR,hrv,sleepSecs,ctl,atl`,
+          `https://intervals.icu/api/v1/athlete/${aid}/wellness?oldest=${isoDate(lookbackStart)}&newest=${newest}&cols=steps,sleepScore,restingHR,hrv,sleepSecs,ctl,atl`,
           { headers: { Authorization: auth } },
         ),
       ]);

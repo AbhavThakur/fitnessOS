@@ -162,12 +162,20 @@ export function computeFitness(telemetry = [], now = new Date()) {
   oldestFresh.setDate(oldestFresh.getDate() - 2);
   if (!latest || !fatigue || latest.date < todayIsoKey(oldestFresh))
     return null;
-  if (latest.value < 5) return null;
+
+  // A day without watch data is a rest day, on which Intervals.icu lets both fade
+  const idleDays = Math.max(
+    0,
+    (Date.parse(todayIsoKey(now)) - Date.parse(latest.date)) / 86400000,
+  );
+  const fitnessNow = latest.value * Math.exp(-idleDays / 42);
+  const fatigueNow = fatigue.value * Math.exp(-idleDays / 7);
+  if (fitnessNow < 5) return null;
 
   const monthAgo = new Date(now);
   monthAgo.setDate(monthAgo.getDate() - 28);
   const before = fitness.findLast((p) => p.date <= todayIsoKey(monthAgo));
-  const freshness = latest.value - fatigue.value;
+  const freshness = fitnessNow - fatigueNow;
 
   // Same limits as the form zones in Intervals.icu
   let status = "good";
@@ -195,9 +203,9 @@ export function computeFitness(telemetry = [], now = new Date()) {
     dailySeries(telemetry, "atl").map((p) => [p.date, p.value]),
   );
   return {
-    fitness: Math.round(latest.value),
-    fatigue: Math.round(fatigue.value),
-    change: before ? Math.round(latest.value - before.value) : null,
+    fitness: Math.round(fitnessNow),
+    fatigue: Math.round(fatigueNow),
+    change: before ? Math.round(fitnessNow - before.value) : null,
     points: fitness.map((p) => ({
       label: new Date(`${p.date}T12:00`).toLocaleDateString(undefined, {
         month: "short",
