@@ -46,3 +46,22 @@ test("shareSummary: a year holds the older entries, and an empty time has no car
   assert.equal(year.minutes, 90);
   assert.equal(shareSummary({ period: "week", now }), null);
 });
+
+test("shareSummary: the person's first name, the days of the week and the longest session", () => {
+  const s = shareSummary({
+    period: "week",
+    now,
+    activities,
+    name: "  Abhav Thakur ",
+    streak: 2,
+    workoutSessions: [{ started_at: at(11, 22), duration_sec: 2700 }],
+  });
+  assert.equal(s.title, "Abhav's week");
+  assert.equal(s.streak, 2);
+  assert.deepEqual(
+    s.week.map((d) => d.moved),
+    [false, true, false, false, false, true, false],
+  );
+  assert.equal(s.longest.minutes, 45);
+  assert.equal(shareSummary({ period: "year", now, activities }).week, null);
+});

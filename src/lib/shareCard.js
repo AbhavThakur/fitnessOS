@@ -82,6 +82,75 @@ function hills(ctx, top, colour, points) {
 const hours = (minutes) =>
   minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
 
+// What the figure says in each scene
+const LINES = {
+  lift: "Light weight!",
+  run: "Still running",
+  walk: "Step by step",
+  ride: "No brakes",
+  yoga: "Inner peace",
+  jacks: "All warmed up",
+  smash: "Smash!",
+  tired: "Send snacks",
+  sleep: "Gains loading",
+};
+
+/** A speech bubble to the right of the figure, popping in with its scene. */
+function bubble(ctx, line, grow) {
+  ctx.save();
+  ctx.translate(668, 950);
+  ctx.scale(grow, grow);
+  ctx.font = "800 46px Archivo, sans-serif";
+  const width = ctx.measureText(line).width + 64;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.roundRect(0, -46, width, 92, 46);
+  ctx.fill();
+  // Filled on its own, or the overlap would leave a hole
+  ctx.beginPath();
+  ctx.moveTo(6, -14);
+  ctx.lineTo(-30, 26);
+  ctx.lineTo(30, 24);
+  ctx.fill();
+  ctx.textAlign = "left";
+  text(ctx, line, 32, 17, 46, "#14213d");
+  ctx.restore();
+}
+
+/** Which days of this week had exercise. */
+function weekStrip(ctx, week, clock) {
+  ctx.textAlign = "center";
+  week.forEach((day, i) => {
+    const x = 106 + i * 68;
+    const show = ease(clock, 0.3 + i * 0.12, 0.4);
+    ctx.globalAlpha = day.isAhead ? 0.4 : 1;
+    ctx.beginPath();
+    ctx.arc(x, 336, 28, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgb(255 255 255 / 0.55)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (day.moved) {
+      ctx.beginPath();
+      ctx.arc(x, 336, 30 * show, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffc93c";
+      ctx.fill();
+    }
+    text(ctx, day.letter, x, 347, 30, day.moved ? "#14213d" : "#fff", 800);
+    ctx.globalAlpha = 1;
+  });
+  ctx.textAlign = "left";
+}
+
+function streakPill(ctx, streak, y) {
+  const line = `${streak} weeks on target`;
+  ctx.font = "800 34px Archivo, sans-serif";
+  ctx.fillStyle = "rgb(255 255 255 / 0.16)";
+  ctx.beginPath();
+  ctx.roundRect(72, y, ctx.measureText(line).width + 52, 60, 30);
+  ctx.fill();
+  text(ctx, line, 98, y + 42, 34, "#ffe29a");
+}
+
 /** The figure acting out the day, or at the best moment of the top sport. */
 function actor(ctx, summary, look, t) {
   const isStill = t == null;
@@ -100,6 +169,7 @@ function actor(ctx, summary, look, t) {
   ctx.translate(-200, -446);
   drawMove(ctx, move, poseAt(move, p), look, p, isStill ? p : t);
   ctx.restore();
+  bubble(ctx, LINES[move], isStill ? 1 : ease(p, 0.15, 0.3));
 }
 
 export function drawCard(ctx, summary, look, t) {
@@ -165,7 +235,10 @@ export function drawCard(ctx, summary, look, t) {
   );
 
   ctx.textAlign = "left";
-  text(ctx, summary.title, 72, 190, 130, "#fff", 900);
+  // A long name shrinks to stay on the card
+  ctx.font = "900 130px Archivo, sans-serif";
+  const fit = Math.min(1, 930 / ctx.measureText(summary.title).width);
+  text(ctx, summary.title, 72, 190, 130 * fit, "#fff", 900);
   text(ctx, summary.dates, 76, 260, 46, "#d8e0f5", 600);
 
   hills(ctx, 800, mix("#2f5b86", "#18274f", night), [
@@ -184,6 +257,9 @@ export function drawCard(ctx, summary, look, t) {
 
   actor(ctx, summary, look, t);
   ctx.textAlign = "left";
+  if (summary.week) weekStrip(ctx, summary.week, clock);
+  if (summary.streak > 1)
+    streakPill(ctx, summary.streak, summary.week ? 390 : 300);
 
   const stats = [
     [summary.workouts, summary.workouts === 1 ? "workout" : "workouts"],
@@ -200,6 +276,18 @@ export function drawCard(ctx, summary, look, t) {
     text(ctx, label, x + 4, y + 50, 40, "#bfe3d3", 600);
     ctx.globalAlpha = 1;
   });
+
+  ctx.globalAlpha = ease(clock, 2, 0.7);
+  text(
+    ctx,
+    `Longest session: ${summary.longest.minutes} min of ${summary.longest.label.toLowerCase()}`,
+    76,
+    1576,
+    38,
+    "#ffe29a",
+    700,
+  );
+  ctx.globalAlpha = 1;
 
   const longest = Math.max(1, ...summary.sports.map((s) => s.minutes));
   summary.sports.forEach((s, i) => {

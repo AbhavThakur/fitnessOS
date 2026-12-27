@@ -24,6 +24,8 @@ export function shareSummary({
   workoutSessions = [],
   activities = [],
   customTypes = [],
+  name = "",
+  streak = 0,
 }) {
   const start =
     period === "week"
@@ -53,18 +55,44 @@ export function shareSummary({
       (sports.get(t.activity_type) || 0) + (Number(t.duration_sec) || 0) / 60,
     );
   const walks = items.filter((t) => t.activity_type === "walking").length;
+  const owner = name.trim().split(/\s+/)[0].slice(0, 14);
+  const label = (type) => getActivityMeta(type, customTypes).label;
+  const [longest] = [...items].sort(
+    (a, b) => (Number(b.duration_sec) || 0) - (Number(a.duration_sec) || 0),
+  );
+  const movedOn = new Set(
+    items.map((t) => new Date(t.started_at).toDateString()),
+  );
+  const span =
+    period === "week"
+      ? "week"
+      : period === "month"
+        ? now.toLocaleDateString(undefined, { month: "long" })
+        : String(now.getFullYear());
 
   return {
     period,
-    title:
-      period === "week"
-        ? "My week"
-        : period === "month"
-          ? `My ${now.toLocaleDateString(undefined, { month: "long" })}`
-          : `My ${now.getFullYear()}`,
+    title: owner ? `${owner}'s ${span}` : `My ${span}`,
     dates: `${shortDate(start)} to ${shortDate(now)}`,
-    days: new Set(items.map((t) => new Date(t.started_at).toDateString())).size,
+    days: movedOn.size,
     totalDays: Math.round((startOfLocalDay(now) - start) / 86400000) + 1,
+    week:
+      period === "week"
+        ? Array.from({ length: 7 }, (_, i) => {
+            const day = new Date(start);
+            day.setDate(day.getDate() + i);
+            return {
+              letter: day.toLocaleDateString(undefined, { weekday: "narrow" }),
+              moved: movedOn.has(day.toDateString()),
+              isAhead: day > now,
+            };
+          })
+        : null,
+    streak,
+    longest: {
+      label: label(longest.activity_type),
+      minutes: Math.round((Number(longest.duration_sec) || 0) / 60),
+    },
     workouts: items.length - walks,
     walks,
     minutes: Math.round([...sports.values()].reduce((s, m) => s + m, 0)),
@@ -74,7 +102,7 @@ export function shareSummary({
       .slice(0, 3)
       .map(([type, minutes]) => ({
         type,
-        label: getActivityMeta(type, customTypes).label,
+        label: label(type),
         minutes: Math.round(minutes),
       })),
   };

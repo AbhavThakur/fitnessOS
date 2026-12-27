@@ -115,12 +115,16 @@ export function Overview({
       activities: allActivities,
       weekStartsOn,
       customTypes: profile?.custom_activity_types || [],
+      name: profile?.display_name || "",
+      streak: weekStreak,
     }),
     [
       workoutSessions,
       allActivities,
       weekStartsOn,
       profile?.custom_activity_types,
+      profile?.display_name,
+      weekStreak,
     ],
   );
   const activities = useMemo(
