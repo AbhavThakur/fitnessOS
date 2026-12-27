@@ -29,6 +29,16 @@ A single-user, phone-first Progressive Web App (Android & iOS) built for real-li
    npm run build
    ```
 
+## Optional: typed questions for the AI coach
+
+The coach's ready-made questions and the week/month recap run on the device and need no key. To also type your own questions:
+
+1. Create a Gemini API key in Google AI Studio. Turn billing on: on the free tier Google may use the text to improve its products and people may read it.
+2. In Supabase → Edge Functions → Secrets, add `GEMINI_API_KEY` and `COACH_OWNER_EMAIL` (your sign-in email, the only account allowed to use the key). `GEMINI_MODEL` is optional.
+3. Deploy with `supabase functions deploy coach --no-verify-jwt`. The function checks the signed-in user itself.
+
+Name, email, workout titles, notes and routes are never added to the numbers that are sent.
+
 ## Amazfit T-Rex 3 Sync Architecture (100% Free)
 
 - **Primary automated sync (zero watch code):** Zepp App → **Intervals.icu** (free tier, official Zepp 3rd-party link) → `intervals-sync` Supabase Edge Function pulls both completed workouts (hikes, badminton, runs) **and** daily wellness (Sleep, HRV, RHR, Steps, CTL/ATL) using your free personal API key from `intervals.icu → Settings → Developer Settings`.

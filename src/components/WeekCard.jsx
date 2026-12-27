@@ -41,20 +41,6 @@ export function WeekCard({ weekGrid, review, customTypes }) {
 
       {review && (
         <>
-          <div className="eyebrow">{review.title}</div>
-          <div className="review-stats">
-            {review.stats.map((s) => (
-              <div key={s.label}>
-                <div className="tiny muted">{s.label}</div>
-                <div className="signal-value">{s.value}</div>
-                <div className="tiny muted">
-                  {s.change === 0
-                    ? "Same as the week before"
-                    : `${s.changeText} ${s.change > 0 ? "more" : "less"} than the week before`}
-                </div>
-              </div>
-            ))}
-          </div>
           {review.win && (
             <div className="row small" style={{ alignItems: "flex-start" }}>
               <Trophy size={15} color="var(--accent)" className="line-icon" />

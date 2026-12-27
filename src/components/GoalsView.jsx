@@ -233,7 +233,7 @@ export function GoalsView({
     <div className="stack">
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div>
-          <div className="eyebrow">Personalization &amp; Control</div>
+          <div className="eyebrow">What you are aiming for</div>
           <h1 style={{ marginTop: 2 }}>Goals &amp; Settings</h1>
         </div>
         {subTab === "goals" && (
@@ -256,7 +256,7 @@ export function GoalsView({
           className={subTab === "goals" ? "active" : ""}
           onClick={() => setSubTab("goals")}
         >
-          Custom Goals ({goals.length})
+          Goals ({goals.length})
         </button>
         <button
           type="button"
@@ -303,7 +303,7 @@ export function GoalsView({
                   className="card card-tight stack-sm"
                   style={{ opacity: paused ? 0.6 : 1 }}
                 >
-                  <div className="row-between" style={{ flexWrap: "wrap" }}>
+                  <div className="row-between">
                     <div style={{ minWidth: 0 }}>
                       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700 }}>{g.title}</span>
@@ -333,7 +333,7 @@ export function GoalsView({
                       </div>
                     </div>
 
-                    <div className="row" style={{ gap: 4 }}>
+                    <div className="row" style={{ gap: 4, flexShrink: 0 }}>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon-sm"

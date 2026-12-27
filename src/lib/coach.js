@@ -82,7 +82,7 @@ export function computeReadinessTheme({
             ? "Your body is asking for an easier day"
             : "Muscles are actively rebuilding",
       prescription: hadHardTrekOrMatch
-        ? "Keep today light: mobility, easy walk, or trim top-set weight by 5–10%."
+        ? "Keep today light: stretch, take an easy walk, or lift 5–10% less than usual."
         : lowSleep
           ? "Prioritize crisp technique over PR attempts today and aim for 7.5h+ sleep tonight."
           : offSignals.length >= 2
@@ -138,9 +138,9 @@ export function computeReadinessTheme({
   };
 }
 
-const average = (nums) => nums.reduce((s, n) => s + n, 0) / nums.length;
+export const average = (nums) => nums.reduce((s, n) => s + n, 0) / nums.length;
 
-function dailySeries(telemetry, field) {
+export function dailySeries(telemetry, field) {
   const byDay = new Map();
   for (const row of telemetry) {
     if (row[field] == null) continue;
@@ -707,7 +707,7 @@ export function computeRecompCoach({
   };
 
   let status = "baseline";
-  let headline = "Baseline locked — stay consistent for 30 days";
+  let headline = "This is your starting point. Scan again in 30 days";
   let summary = `Aim for ${nutrition.proteinMinG}–${nutrition.proteinMaxG}g protein daily while lifting 3–4×/week to keep muscle and steadily trim fat.`;
   let projectedDate = null;
 

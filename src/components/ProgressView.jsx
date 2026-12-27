@@ -145,7 +145,7 @@ export function ProgressView({
     <div className="stack">
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div>
-          <div className="eyebrow">Multi-Sport &amp; Body Recomp</div>
+          <div className="eyebrow">Everything you have done</div>
           <h1 style={{ marginTop: 2 }}>Progress</h1>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -346,7 +346,7 @@ export function ProgressView({
             <div className="card stack-sm">
               <div className="row-between">
                 <div>
-                  <h3>Interactive Segmental Map</h3>
+                  <h3>Body map</h3>
                   <div className="tiny muted">
                     Tap any zone to inspect muscle vs. fat balance
                   </div>
@@ -452,7 +452,7 @@ export function ProgressView({
           <div className="card">
             <div className="card-header">
               <div>
-                <h3>8-Week Hybrid Consistency</h3>
+                <h3>Your last 8 weeks</h3>
                 <div className="tiny muted">
                   Emerald = hit weekly goal • walks and very short rides
                   don&apos;t count
@@ -470,7 +470,7 @@ export function ProgressView({
           </div>
 
           <div className="card stack-sm">
-            <h3>Muscle Volume Split (Working Sets)</h3>
+            <h3>Sets per muscle</h3>
             {muscleRows.length === 0 ? (
               <div className="empty-state">
                 <p className="small muted">

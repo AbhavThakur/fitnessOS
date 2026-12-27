@@ -211,7 +211,7 @@ export function TrainView({
     <div className="stack">
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div>
-          <div className="eyebrow">Strength Studio</div>
+          <div className="eyebrow">Your gym plan</div>
           <h1 style={{ marginTop: 2 }}>Train</h1>
         </div>
         <button

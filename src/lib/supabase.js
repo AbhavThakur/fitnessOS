@@ -1030,6 +1030,14 @@ export function intervalsDisconnect() {
   return invokeAuthedFunction("intervals-sync", { action: "disconnect" });
 }
 
+export function coachStatus() {
+  return invokeAuthedFunction("coach", { action: "status" });
+}
+
+export function askCoach({ question, facts, history }) {
+  return invokeAuthedFunction("coach", { question, facts, history });
+}
+
 export function listWatchTokens() {
   return invokeAuthedFunction("watch-telemetry-ingest", { action: "list" });
 }

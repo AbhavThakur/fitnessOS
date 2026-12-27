@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Play,
@@ -7,11 +7,9 @@ import {
   AlertTriangle,
   Sparkles,
   Check,
-  Share2,
+  ArrowUpRight,
 } from "lucide-react";
-import { SIGNAL_COLORS } from "../data/defaults";
 import {
-  formatDuration,
   formatWeight,
   pickNextRoutine,
   evaluateGoal,
@@ -24,16 +22,24 @@ import {
   evaluateBusyWeekPlan,
   detectDeloadSignal,
   computeRecompCoach,
-  buildMonthlyWrapped,
   buildWeeklyReview,
   computeTodayPlan,
   DAILY_HABITS,
   todayIsoKey,
 } from "../lib/coach";
+import { buildRecap } from "../lib/recap";
+import { COACH_QUESTIONS } from "../lib/coachChat";
 import { HeroRings } from "./HeroRings";
 import { BodySignals } from "./BodySignals";
 import { WeekCard } from "./WeekCard";
 import { SessionRow } from "./SessionRow";
+
+const RecapStory = lazy(() =>
+  import("./RecapStory").then((m) => ({ default: m.RecapStory })),
+);
+const CoachSheet = lazy(() =>
+  import("./CoachSheet").then((m) => ({ default: m.CoachSheet })),
+);
 
 export function TodayView({
   profile,
@@ -60,6 +66,8 @@ export function TodayView({
   onToast,
 }) {
   const unit = profile?.weight_unit || "kg";
+  const [openRecap, setOpenRecap] = useState(null);
+  const [coach, setCoach] = useState(null);
   const customTypes = profile?.custom_activity_types || [];
   const activities = allActivities.filter(isTrainingActivity);
 
@@ -164,11 +172,6 @@ export function TodayView({
     exerciseRecords,
     targetBfPct: Number(bfGoal?.target_value) || 17.5,
   });
-  const wrapped = buildMonthlyWrapped({
-    workoutSessions,
-    activities,
-    exerciseRecords,
-  });
   const review = buildWeeklyReview({
     workoutSessions,
     activities,
@@ -182,14 +185,38 @@ export function TodayView({
   const todayKey = todayIsoKey();
   const todayHabits = profile?.daily_habits?.[todayKey] || {};
 
-  const handleShareWrapped = async () => {
-    const text = `${wrapped.monthLabel} — ${wrapped.totalSessions} sessions (${wrapped.gymCount} gym, ${wrapped.badmintonCount} badminton, ${wrapped.trekCount} trek${wrapped.totalElevM ? `, +${wrapped.totalElevM}m` : ""}), ${wrapped.totalMinutes} active min${wrapped.topLift ? `, Top 1RM: ${wrapped.topLift.name} ${wrapped.topLift.est1RM} kg` : ""}. Tracked in fitnessOS.`;
-    try {
-      await navigator.clipboard.writeText(text);
-      onToast?.("Monthly summary copied!", "success");
-    } catch {
-      onToast?.("Could not copy summary.", "error");
-    }
+  const recaps = ["week", "month"]
+    .map((period) => ({
+      period,
+      recap: buildRecap({
+        period,
+        workoutSessions,
+        activities,
+        telemetry,
+        customTypes,
+        gymTarget: Number(
+          gymGoal?.target_value || profile?.preferred_gym_days || 3,
+        ),
+        weekStartsOn: profile?.week_starts_on || "monday",
+      }),
+    }))
+    .filter((r) => r.recap);
+  const coachContext = {
+    profile,
+    plan,
+    signals,
+    telemetry,
+    workoutSessions,
+    activities,
+    bodyScans,
+    goals: goals || [],
+    goalContext: {
+      weekSummary,
+      monthSummary,
+      latestBodyScan: latestScan,
+      exerciseRecords,
+    },
+    exerciseRecords,
   };
 
   // Combined recent feed (all activity types)
@@ -214,140 +241,153 @@ export function TodayView({
 
   return (
     <div className="stack">
-      {/* Header Row */}
-      <div
-        className="row-between"
-        style={{ flexWrap: "wrap", alignItems: "flex-end" }}
-      >
-        <div>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="eyebrow">
-              {new Date().toLocaleDateString(undefined, {
-                weekday: "long",
-                month: "short",
-                day: "numeric",
-              })}
-            </span>
-            <span
-              className="badge"
-              style={{
-                background: `${readiness.accentHex}1f`,
-                color: readiness.accentHex,
-                border: `1px solid ${readiness.accentHex}44`,
-              }}
-            >
-              {readiness.label}
-            </span>
+      <section className="hero">
+        <div className="hero-inner">
+          <div className="row-between" style={{ alignItems: "flex-start" }}>
+            <div>
+              <div className="hero-date">
+                {new Date().toLocaleDateString(undefined, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </div>
+              <div className="hero-name">
+                Hey, {profile?.display_name || "Athlete"}
+              </div>
+            </div>
+            <span className="hero-pill">{readiness.label}</span>
           </div>
-          <h1 style={{ marginTop: 6 }}>
-            Hey, {profile?.display_name || "Athlete"}
-          </h1>
-        </div>
 
-        <div className="quick-row">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenActivityLog("badminton")}
+          <motion.div
+            className="hero-main"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           >
-            + Badminton
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenActivityLog("trekking")}
-          >
-            + Trek
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenBodyScan("weigh_in")}
-          >
-            <Scale size={14} /> Weigh-in
-          </button>
+            <h1 className="hero-title">{plan.title}</h1>
+            {heroRings.length > 0 && (
+              <HeroRings
+                rings={heroRings}
+                size={116}
+                centerValue={`${overallWeekPct}%`}
+                centerLabel="of goals"
+                auraColor="#fff"
+              />
+            )}
+          </motion.div>
+          <p className="hero-text">{plan.detail}</p>
+          {plan.reasons.length > 0 && (
+            <ul className="hero-reasons" aria-label="Why this suggestion">
+              {plan.reasons.map((s) => (
+                <li key={s.key}>{s.text}</li>
+              ))}
+            </ul>
+          )}
+
+          <div className="hero-goals">
+            <span>
+              <strong>
+                {weekSummary.counts.gym || 0}/
+                {gymGoal?.target_value || profile?.preferred_gym_days || 3}
+              </strong>
+              Gym
+            </span>
+            {badmintonGoal && (
+              <span>
+                <strong>
+                  {weekSummary.counts.badminton || 0}/
+                  {badmintonGoal.target_value}
+                </strong>
+                Badminton
+              </span>
+            )}
+            {trekGoal && (
+              <span>
+                <strong>
+                  {monthSummary.counts.trekking || 0}/{trekGoal.target_value}
+                </strong>
+                Trek this month
+              </span>
+            )}
+          </div>
         </div>
+      </section>
+
+      {recaps.length > 0 && (
+        <div className="tile-grid">
+          {recaps.map(({ period, recap }) => (
+            <button
+              key={period}
+              type="button"
+              className={`recap-tile tone-${period}`}
+              onClick={() => setOpenRecap({ period, recap })}
+            >
+              <span className="row-between">
+                <span className="small">{recap.title}</span>
+                <ArrowUpRight size={18} />
+              </span>
+              <span className="recap-value">{recap.slides[0].value}</span>
+              <span className="small">{recap.slides[1].value} active</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <section className="coach-card">
+        <div className="row">
+          <span className="coach-orb" aria-hidden="true">
+            <Sparkles size={18} />
+          </span>
+          <div>
+            <h3>Ask your coach</h3>
+            <div className="tiny muted">
+              Simple answers from your own numbers
+            </div>
+          </div>
+        </div>
+        <div className="quick-row">
+          {COACH_QUESTIONS.map((q) => (
+            <button
+              key={q.key}
+              type="button"
+              className="chip"
+              onClick={() => setCoach({ question: q })}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="quick-row">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onOpenActivityLog("badminton")}
+        >
+          + Badminton
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onOpenActivityLog("trekking")}
+        >
+          + Trek
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onOpenBodyScan("weigh_in")}
+        >
+          <Scale size={14} /> Weigh-in
+        </button>
       </div>
 
-      {/* ── ASYMMETRIC BENTO HERO (Oura/Bevel × WHOOP) ───────────────────── */}
-      <div className="bento-hero">
-        <motion.div
-          className="card card-hero"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-        >
-          <div className="stack-sm">
-            <div className="row-between" style={{ alignItems: "flex-start" }}>
-              <div>
-                <div className="eyebrow" style={{ color: readiness.accentHex }}>
-                  What to do today
-                </div>
-                <h2 className="hero-title">{plan.title}</h2>
-              </div>
-              {heroRings.length > 0 && (
-                <HeroRings
-                  rings={heroRings}
-                  size={112}
-                  centerValue={`${overallWeekPct}%`}
-                  auraColor={readiness.accentHex}
-                />
-              )}
-            </div>
-            <p className="small secondary" style={{ lineHeight: 1.55 }}>
-              {plan.detail}
-            </p>
-            {plan.reasons.length > 0 && (
-              <ul
-                className="tiny secondary"
-                aria-label="Why this suggestion"
-                style={{
-                  listStyle: "none",
-                  padding: 0,
-                  margin: 0,
-                  lineHeight: 1.7,
-                }}
-              >
-                {plan.reasons.map((s) => (
-                  <li key={s.key} className="row" style={{ gap: 8 }}>
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: "50%",
-                        flexShrink: 0,
-                        background: SIGNAL_COLORS[s.status],
-                      }}
-                    />
-                    {s.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="row-wrap" style={{ marginTop: 6 }}>
-              <span className="badge mono" style={{ color: "#ffb82e" }}>
-                Gym {weekSummary.counts.gym || 0}/
-                {gymGoal?.target_value || profile?.preferred_gym_days || 3}
-              </span>
-              {badmintonGoal && (
-                <span className="badge mono" style={{ color: "#10f58c" }}>
-                  Court {weekSummary.counts.badminton || 0}/
-                  {badmintonGoal.target_value}
-                </span>
-              )}
-              {trekGoal && (
-                <span className="badge mono" style={{ color: "#2dd4bf" }}>
-                  Trek {monthSummary.counts.trekking || 0}/
-                  {trekGoal.target_value}/mo
-                </span>
-              )}
-            </div>
-          </div>
-        </motion.div>
-
+      <div>
         {/* Next Workout Launch + Consistency Score */}
         <motion.div
-          className="card card-accent"
+          className="card gym-card"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.06 }}
@@ -360,19 +400,17 @@ export function TodayView({
         >
           <div>
             <div className="row-between">
-              <span className="eyebrow" style={{ color: "var(--accent)" }}>
+              <span className="eyebrow" style={{ color: "#fff" }}>
                 {hasActiveDraft
                   ? "Workout Live"
                   : plan.kind === "workout"
                     ? "Up Next"
                     : "Your next gym session"}
               </span>
-              <span
-                className={`badge mono ${consistency.scorePct >= 70 ? "badge-success" : consistency.scorePct >= 35 ? "badge-accent" : ""}`}
-              >
+              <span className="hero-pill">
                 {consistency.scorePct != null
-                  ? `${consistency.scorePct}% consistency`
-                  : "12w tracker"}
+                  ? `${consistency.scorePct}% of weeks on target`
+                  : "New"}
               </span>
             </div>
             <h2 style={{ marginTop: 8, fontSize: "1.65rem" }}>
@@ -380,7 +418,7 @@ export function TodayView({
                 ? "Resume Active Session"
                 : nextRoutine?.title || "Freestyle Workout"}
             </h2>
-            <p className="small secondary" style={{ marginTop: 4 }}>
+            <p className="small" style={{ marginTop: 4 }}>
               {hasActiveDraft
                 ? "Sets are safely autosaved locally."
                 : nextRoutine
@@ -391,7 +429,7 @@ export function TodayView({
 
           <button
             type="button"
-            className={`btn ${hasActiveDraft || plan.kind === "workout" ? "btn-primary" : "btn-secondary"}`}
+            className="story-next"
             style={{ width: "100%" }}
             onClick={() =>
               hasActiveDraft
@@ -490,11 +528,11 @@ export function TodayView({
       <div className="card card-tight stack-sm">
         <div className="row-between" style={{ flexWrap: "wrap" }}>
           <div>
-            <div className="eyebrow">Daily Foundation</div>
+            <h3>Daily basics</h3>
             <div className="tiny muted">
               {recomp.nutrition
-                ? `Target: ${recomp.nutrition.proteinMinG}–${recomp.nutrition.proteinMaxG}g protein • ~${recomp.nutrition.recompKcalLow.toLocaleString()}–${recomp.nutrition.recompKcalHigh.toLocaleString()} kcal (recomp)`
-                : "3 small habits that protect muscle & recovery."}
+                ? `Eat ${recomp.nutrition.proteinMinG}–${recomp.nutrition.proteinMaxG} g protein and about ${recomp.nutrition.recompKcalLow.toLocaleString()}–${recomp.nutrition.recompKcalHigh.toLocaleString()} kcal`
+                : "Three small habits that protect muscle and recovery."}
             </div>
           </div>
           <span className="badge mono">
@@ -520,13 +558,12 @@ export function TodayView({
         </div>
       </div>
 
-      {/* ── BENTO ROW: Recomp Scorecard + Week Strip ─────────────────────── */}
-      <div className="bento-split">
+      <div>
         <div className="card card-tight stack-sm">
           <div className="row-between">
             <div>
-              <div className="eyebrow">Recomp Scorecard</div>
-              <div className="small" style={{ fontWeight: 700, marginTop: 2 }}>
+              <h3>Your body</h3>
+              <div className="small secondary" style={{ marginTop: 2 }}>
                 {recomp.headline}
               </div>
             </div>
@@ -566,7 +603,7 @@ export function TodayView({
                   lowerBetter
                 />
                 <MetricTile
-                  label="Muscle (SMM)"
+                  label="Muscle"
                   value={
                     latestScan.skeletal_muscle_kg != null
                       ? `${latestScan.skeletal_muscle_kg} kg`
@@ -576,7 +613,7 @@ export function TodayView({
                   suffix=" kg"
                 />
                 <MetricTile
-                  label="Visceral Fat"
+                  label="Belly fat level"
                   value={latestScan.visceral_fat ?? "—"}
                   delta={deltas?.visceral_fat}
                   suffix=""
@@ -592,42 +629,26 @@ export function TodayView({
             </>
           )}
         </div>
-
-        <div
-          className="card card-tight"
-          style={{
-            background:
-              "linear-gradient(135deg, rgba(45,212,191,0.09), rgba(16,19,27,0.92) 60%)",
-            borderColor: "rgba(45,212,191,0.28)",
-          }}
-        >
-          <div className="stack-sm" style={{ alignItems: "flex-start" }}>
-            <div className="eyebrow" style={{ color: "var(--teal)" }}>
-              {wrapped.monthLabel}
-            </div>
-            <div className="tile-grid" style={{ width: "100%" }}>
-              {[
-                ["Gym", wrapped.gymCount],
-                ["Badminton", wrapped.badmintonCount],
-                ["Treks", wrapped.trekCount],
-                ["Active time", formatDuration(wrapped.totalMinutes * 60)],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <div className="tiny muted">{label}</div>
-                  <div className="signal-value">{value}</div>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleShareWrapped}
-            >
-              <Share2 size={14} /> Copy recap
-            </button>
-          </div>
-        </div>
       </div>
+
+      <Suspense fallback={null}>
+        {openRecap && (
+          <RecapStory
+            recap={openRecap.recap}
+            tone={openRecap.period}
+            onToast={onToast}
+            onClose={() => setOpenRecap(null)}
+          />
+        )}
+        {coach && (
+          <CoachSheet
+            context={coachContext}
+            firstQuestion={coach.question}
+            onToast={onToast}
+            onClose={() => setCoach(null)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
