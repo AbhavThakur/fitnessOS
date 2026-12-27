@@ -392,6 +392,7 @@ export function Overview({
           dayLabel={dayLabel}
           meters={meters}
           habits={profile?.daily_habits?.[dayKey] || {}}
+          weightKg={latestScan?.weight_kg}
           onToggleHabit={(key, next) => onToggleHabit(dayKey, key, next)}
         />
         <div className="card-stack">

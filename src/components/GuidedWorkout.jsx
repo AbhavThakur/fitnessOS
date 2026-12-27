@@ -3,6 +3,7 @@ import { Camera, Check, Play, X } from "lucide-react";
 import { MOVES } from "../lib/formMoves";
 import {
   amountOf,
+  canEase,
   changeOpenSets,
   changeSet,
   describeStep,
@@ -111,7 +112,9 @@ function StepSetup({ step, usesCamera, notice, error, onGo, onNoCamera }) {
       <div className="card-stack">
         <p className="form-lead">{setLabel(step)}</p>
         {!usesCamera && (
-          <strong className="form-total">{amountOf(exercise, step.reps)}</strong>
+          <strong className="form-total">
+            {amountOf(exercise, step.reps)}
+          </strong>
         )}
         {usesCamera && <p>{move.place}</p>}
         {notice && <p role="status">{notice}</p>}
@@ -426,7 +429,7 @@ export function GuidedWorkout({
         <div className="form-done">
           <Plan
             draft={draft}
-            isEasyDay={isEasyDay}
+            isEasyDay={isEasyDay && (hasEased || canEase(draft))}
             canEase={!hasEased}
             onEase={() => {
               setHasEased(true);

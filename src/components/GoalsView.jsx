@@ -77,7 +77,7 @@ export function GoalsView({
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(null);
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
-  const [heightCm, setHeightCm] = useState(profile?.height_cm ?? 181);
+  const [heightCm, setHeightCm] = useState(profile?.height_cm ?? "");
   const [weekStart, setWeekStart] = useState(
     profile?.week_starts_on || "monday",
   );
@@ -231,7 +231,7 @@ export function GoalsView({
     try {
       await onUpdateProfile({
         display_name: displayName.trim() || "Athlete",
-        height_cm: Number(heightCm) || 181,
+        height_cm: Number(heightCm) || null,
         week_starts_on: weekStart,
       });
     } finally {

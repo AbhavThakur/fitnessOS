@@ -90,7 +90,7 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
           </div>
           <div>
             <h1 style={{ fontSize: "1.45rem" }}>fitnessOS</h1>
-            <div className="small muted">Personal Hybrid Athlete Tracker</div>
+            <div className="small muted">Your workouts, sleep and recovery</div>
           </div>
         </div>
 
@@ -271,8 +271,8 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
             </form>
 
             <p className="tiny muted" style={{ textAlign: "center" }}>
-              Only you can see your data. After your first sign-in, a short
-              setup creates your starter splits and goals.
+              Your data is kept apart from everyone else&apos;s. After your
+              first sign-in, a short setup creates your workouts and goals.
             </p>
           </>
         )}

@@ -577,8 +577,79 @@ export const MOVES = {
   },
 };
 
+Object.assign(MOVES, {
+  goblet_squat: {
+    ...MOVES.barbell_squat,
+    prop: "dumbbell",
+    demo: { ...MOVES.barbell_squat.demo, arm: [14, 30], fore: [138, 148] },
+  },
+  db_rdl: { ...MOVES.rdl, prop: "dumbbell" },
+  db_standing_press: {
+    ...MOVES.db_shoulder_press,
+    seat: false,
+    place: "Put the phone at chest height, two big steps away, and face it.",
+    demo: { ...MOVES.db_shoulder_press.demo, thigh: [4, 4], shin: [2, 2] },
+  },
+  chair_stand: {
+    view: "side",
+    needs: LEGS,
+    main: "knee",
+    way: 1,
+    rest: 118,
+    start: 128,
+    count: 150,
+    lower: "back",
+    place: `${HIP_HIGH} Sit on a sturdy chair, side-on, two or three big steps from the phone.`,
+    begin: "Sit down to begin",
+    further: "Stand up fully for it to count",
+    tips: [
+      { when: (r) => r.max.knee < 160, say: "Stand up fully" },
+      { ...tooFast, say: "Sit down more slowly" },
+    ],
+    prop: "chair",
+    demo: {
+      torso: [168, 180],
+      arm: [30, 10],
+      fore: [70, 20],
+      thigh: [86, 0],
+      shin: [-6, 0],
+    },
+  },
+  glute_bridge: {
+    view: "side",
+    needs: ["shoulder", "hip", "knee"],
+    main: "hip",
+    way: 1,
+    rest: 138,
+    start: 145,
+    count: 158,
+    lower: "back",
+    real: (r) => r.max.lean > 60,
+    place: `${LOW} Lie on your back with your knees bent, side-on to it.`,
+    begin: "Lie down with your hips on the floor to begin",
+    further: "Lift your hips higher for it to count",
+    tips: [
+      { when: (r) => r.max.hip < 164, say: "Lift your hips a little higher" },
+      tooFast,
+    ],
+    isOnBack: true,
+    demo: {
+      torso: [-90, -62],
+      head: [-90, -90],
+      arm: [90, 88],
+      fore: [90, 90],
+      thigh: [155, 114],
+      shin: [19, 0],
+    },
+  },
+});
+
 // Everything else is filmed from chest height
 const PHONE_AT = {
+  goblet_squat: "hip",
+  db_rdl: "hip",
+  chair_stand: "hip",
+  glute_bridge: "floor",
   barbell_squat: "hip",
   bulgarian_split_squat: "hip",
   walking_lunge: "hip",

@@ -1,7 +1,4 @@
-/**
- * Default seed presets for fitnessOS V2 (single-user Hybrid Athlete OS).
- * All presets are fully editable by the user after onboarding.
- */
+/** What a new account starts with. Everything can be edited after setup. */
 
 export const BUILT_IN_ACTIVITY_TYPES = [
   {
@@ -429,6 +426,58 @@ export const DEFAULT_EXERCISES = [
     default_reps: 15,
     default_rest_sec: 60,
   },
+
+  // Home
+  {
+    slug: "chair_stand",
+    name: "Chair Stand",
+    category: "Legs",
+    equipment: "Bodyweight",
+    tracking_mode: "bodyweight_reps",
+    default_sets: 2,
+    default_reps: 10,
+    default_rest_sec: 60,
+  },
+  {
+    slug: "goblet_squat",
+    name: "Goblet Squat",
+    category: "Legs",
+    equipment: "Dumbbell",
+    tracking_mode: "weight_reps",
+    default_sets: 3,
+    default_reps: 10,
+    default_rest_sec: 90,
+  },
+  {
+    slug: "db_rdl",
+    name: "Dumbbell Romanian Deadlift",
+    category: "Legs",
+    equipment: "Dumbbell",
+    tracking_mode: "weight_reps",
+    default_sets: 3,
+    default_reps: 10,
+    default_rest_sec: 90,
+  },
+  {
+    slug: "glute_bridge",
+    name: "Glute Bridge",
+    category: "Legs",
+    equipment: "Bodyweight",
+    tracking_mode: "bodyweight_reps",
+    default_sets: 3,
+    default_reps: 12,
+    default_rest_sec: 60,
+  },
+  {
+    slug: "db_standing_press",
+    name: "Standing Dumbbell Press",
+    category: "Shoulders",
+    equipment: "Dumbbell",
+    tracking_mode: "weight_reps",
+    default_sets: 3,
+    default_reps: 10,
+    default_rest_sec: 90,
+  },
 ];
 
 function exConfig(slug, sets, reps, restSec, targetWeight = 0) {
@@ -525,122 +574,40 @@ export const DEFAULT_ROUTINES = [
   },
 ];
 
-/**
- * Exact baseline BodyAnalyse report uploaded by the user (2026-12-24 14:23).
- * Male, Age 26, Height 181 cm.
- */
-export const BASELINE_BODY_SCAN = {
-  measured_at: "2026-12-24T14:23:00+05:30",
-  scan_type: "full_scan",
-  weight_kg: 81.8,
-  fat_free_mass_kg: 63.4,
-  skeletal_muscle_kg: 35.9,
-  body_fat_kg: 18.4,
-  body_fat_pct: 22.5,
-  visceral_fat: 8,
-  subcutaneous_fat_pct: 19.6,
-  whr: 0.9,
-  bmi: 24.9,
-  bmr_kcal: 1739,
-  health_score: 76,
-  body_age: 27,
-  moisture_kg: 46.5,
-  protein_kg: 12.6,
-  inorganic_salt_kg: 4.3,
-  segmental: {
-    left_arm: { muscle_kg: 3.3, fat_kg: 1.1 },
-    right_arm: { muscle_kg: 3.2, fat_kg: 1.1 },
-    trunk: { muscle_kg: 28.0, fat_kg: 9.4 },
-    left_leg: { muscle_kg: 10.1, fat_kg: 2.5 },
-    right_leg: { muscle_kg: 10.1, fat_kg: 2.4 },
-  },
-  notes:
-    "Baseline BodyAnalyse report (NO. 2451). Classification: Fat Muscle Type — ideal for body recomposition.",
-};
-
-/**
- * Default editable goals tailored to the user's real lifestyle and recomp baseline.
- */
-export const DEFAULT_GOALS = [
+/** Two short beginner days with dumbbells and a chair. The weight is asked at the first set. */
+const HOME_ROUTINES = [
   {
-    title: "Gym Strength",
-    category: "activity",
-    activity_type: "gym",
-    metric: "sessions",
-    target_value: 3,
-    baseline_value: 0,
-    unit: "sessions",
-    period: "weekly",
-    direction: "at_least",
+    slug: "home_a",
+    title: "Home A",
+    subtitle: "Legs, shoulders and back",
+    schedule_tag: "Home",
     sort_order: 0,
-    notes: "Aim for 3–4 quality sessions per week — recovery days count.",
+    exercises: [
+      exConfig("chair_stand", 2, 10, 60),
+      exConfig("db_standing_press", 2, 10, 60),
+      exConfig("db_row", 2, 10, 60),
+      exConfig("glute_bridge", 2, 12, 60),
+    ],
   },
   {
-    title: "Badminton Sessions",
-    category: "activity",
-    activity_type: "badminton",
-    metric: "sessions",
-    target_value: 1,
-    baseline_value: 0,
-    unit: "sessions",
-    period: "weekly",
-    direction: "at_least",
+    slug: "home_b",
+    title: "Home B",
+    subtitle: "Legs, hips and arms",
+    schedule_tag: "Home",
     sort_order: 1,
-    notes: "Great cardio & agility alongside strength training.",
-  },
-  {
-    title: "Monthly Trek",
-    category: "activity",
-    activity_type: "trekking",
-    metric: "sessions",
-    target_value: 1,
-    baseline_value: 0,
-    unit: "trek",
-    period: "monthly",
-    direction: "at_least",
-    sort_order: 2,
-    notes: "Import the .GPX from Amazfit T-Rex 3 / Strava after each trek.",
-  },
-  {
-    title: "Body Fat % (Recomp)",
-    category: "body_comp",
-    activity_type: null,
-    metric: "body_fat_pct",
-    target_value: 17.5,
-    baseline_value: 22.5,
-    unit: "%",
-    period: "target_date",
-    direction: "at_most",
-    target_date: "2027-04-30",
-    sort_order: 3,
-    notes: "Trim ~5% body fat steadily while preserving skeletal muscle.",
-  },
-  {
-    title: "Preserve Skeletal Muscle",
-    category: "body_comp",
-    activity_type: null,
-    metric: "skeletal_muscle_kg",
-    target_value: 36.5,
-    baseline_value: 35.9,
-    unit: "kg",
-    period: "target_date",
-    direction: "at_least",
-    target_date: "2027-04-30",
-    sort_order: 4,
-    notes: "Keep/build muscle above the Dec 24 baseline (35.9 kg).",
-  },
-  {
-    title: "Visceral Fat Index",
-    category: "body_comp",
-    activity_type: null,
-    metric: "visceral_fat",
-    target_value: 6,
-    baseline_value: 8,
-    unit: "idx",
-    period: "target_date",
-    direction: "at_most",
-    target_date: "2027-04-30",
-    sort_order: 5,
-    notes: "Focus on trunk fat reduction via strength + badminton + steps.",
+    exercises: [
+      exConfig("goblet_squat", 2, 10, 60),
+      exConfig("db_rdl", 2, 10, 60),
+      exConfig("lateral_raise", 2, 10, 60),
+      exConfig("hammer_curl", 2, 10, 60),
+    ],
   },
 ];
+
+/** The workouts a new account starts with. */
+export function starterRoutines(style) {
+  if (style === "home") return HOME_ROUTINES;
+  if (style === "full_body")
+    return DEFAULT_ROUTINES.filter((r) => r.slug === "full_body");
+  return style === "upper_lower" ? DEFAULT_ROUTINES : [];
+}

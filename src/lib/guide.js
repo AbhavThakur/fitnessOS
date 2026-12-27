@@ -59,6 +59,12 @@ export const easeWorkout = (draft) => ({
   }),
 });
 
+const setCountOf = (draft) =>
+  draft.exercises.reduce((n, e) => n + e.sets.length, 0);
+
+export const canEase = (draft) =>
+  setCountOf(easeWorkout(draft)) < setCountOf(draft);
+
 export const amountOf = (exercise, reps) =>
   exercise.tracking_mode === "duration"
     ? `${reps} seconds`

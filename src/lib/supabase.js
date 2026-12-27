@@ -6,7 +6,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { DEFAULT_EXERCISES, DEFAULT_ROUTINES } from "../data/defaults.js";
+import { DEFAULT_EXERCISES, starterRoutines } from "../data/defaults.js";
 import { BACKUP_TABLES, planRestore } from "./backup.js";
 
 const CONFIG_STORAGE_KEY = "fitnessos_supabase_config";
@@ -147,28 +147,26 @@ export function clearWorkoutDraft() {
 }
 
 // ---------------------------------------------------------------------------
-// First-login idempotent seed (creates profile, presets, Dec 24 scan, goals)
+// First sign-in: creates the profile, exercises, workouts and goals
 // ---------------------------------------------------------------------------
 
-/**
- * Multi-user safe onboarding initializer.
- * Does NOT auto-seed anyone's personal body scan unless the user explicitly chooses to.
- */
+/** Safe to run again after a failure: what already exists is left alone. */
 export async function completeUserOnboarding(user, config) {
   const supabase = getSupabase();
   if (!supabase || !user?.id) throw new Error("Not authenticated");
 
   const {
     displayName,
-    heightCm = 175,
-    birthYear = 1998,
-    sex = "M",
+    heightCm,
+    birthYear,
+    sex,
     weightUnit = "kg",
     preferredGymDays = 3,
-    badmintonPerWeek = 1,
-    treksPerMonth = 1,
-    splitStyle = "upper_lower", // 'upper_lower' | 'full_body' | 'blank'
-    baselineScan = null, // optional custom object or BASELINE_BODY_SCAN
+    walksPerWeek = 0,
+    badmintonPerWeek = 0,
+    treksPerMonth = 0,
+    splitStyle, // 'home' | 'upper_lower' | 'full_body' | 'blank'
+    baselineScan = null,
     targetBfPct = null,
   } = config;
 
@@ -176,8 +174,8 @@ export async function completeUserOnboarding(user, config) {
     {
       user_id: user.id,
       display_name: (displayName || "Athlete").trim(),
-      height_cm: Number(heightCm) || 175,
-      birth_year: Number(birthYear) || 1998,
+      height_cm: Number(heightCm) || null,
+      birth_year: Number(birthYear) || null,
       sex,
       weight_unit: weightUnit,
       week_starts_on: "monday",
@@ -201,16 +199,13 @@ export async function completeUserOnboarding(user, config) {
   }
 
   // Seed chosen routines
-  if (splitStyle !== "blank") {
+  const chosen = starterRoutines(splitStyle);
+  if (chosen.length > 0) {
     const { count: rtCount } = await supabase
       .from("routines")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id);
     if (!rtCount) {
-      const chosen =
-        splitStyle === "full_body"
-          ? DEFAULT_ROUTINES.filter((r) => r.slug === "full_body")
-          : DEFAULT_ROUTINES;
       const { error } = await supabase.from("routines").upsert(
         chosen.map((rt) => ({ ...rt, user_id: user.id })),
         { onConflict: "user_id,slug" },
@@ -238,7 +233,7 @@ export async function completeUserOnboarding(user, config) {
   const goalsToInsert = [
     {
       user_id: user.id,
-      title: "Gym Strength",
+      title: "Strength workouts",
       category: "activity",
       activity_type: "gym",
       metric: "sessions",
@@ -250,6 +245,21 @@ export async function completeUserOnboarding(user, config) {
       status: "active",
     },
   ];
+  if (Number(walksPerWeek) > 0) {
+    goalsToInsert.push({
+      user_id: user.id,
+      title: "Walks",
+      category: "activity",
+      activity_type: "walking",
+      metric: "sessions",
+      target_value: Number(walksPerWeek),
+      unit: "walks",
+      period: "weekly",
+      direction: "at_least",
+      sort_order: 1,
+      status: "active",
+    });
+  }
   if (Number(badmintonPerWeek) > 0) {
     goalsToInsert.push({
       user_id: user.id,

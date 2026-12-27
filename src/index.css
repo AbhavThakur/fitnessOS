@@ -1367,6 +1367,38 @@ h3 {
   padding: 30px;
 }
 
+.plan-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: none;
+}
+
+.plan-choices legend {
+  margin-bottom: 10px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.plan-choices label {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.plan-choices label:has(:checked) {
+  box-shadow: inset 0 0 0 3px var(--action);
+}
+
+.plan-choices input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.plan-choices label span > * {
+  display: block;
+}
+
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 
 @media (max-width: 980px) {

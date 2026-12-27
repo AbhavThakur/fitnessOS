@@ -11,7 +11,18 @@ import {
   computeFitness,
   buildWeeklyReview,
   computeTodayPlan,
+  dailyHabits,
 } from "../src/lib/coach.js";
+
+test("dailyHabits: follows the person's weight", () => {
+  const labels = (kg) => dailyHabits(kg).map((h) => h.label);
+  assert.deepEqual(labels(81.8), ["Protein 140g+", "Water 3L+", "Sleep 7h+"]);
+  assert.deepEqual(labels(60).slice(0, 2), ["Protein 100g+", "Water 2L+"]);
+  assert.deepEqual(labels(null).slice(0, 2), [
+    "Protein at each meal",
+    "Water 2L+",
+  ]);
+});
 
 const NOW = new Date(2026, 11, 26, 12, 0, 0);
 const wellnessDays = (values, field) =>

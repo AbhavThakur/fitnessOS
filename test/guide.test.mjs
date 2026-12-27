@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  canEase,
   changeOpenSets,
   changeSet,
   describeStep,
@@ -76,6 +77,8 @@ test("easeWorkout: one set less, never below two and never a done one", () => {
   assert.equal(eased.exercises[0].sets[0].completed, true);
   const done = draftOf(Array(3).fill(set({ completed: true })));
   assert.equal(easeWorkout(done).exercises[0].sets.length, 3);
+  assert.equal(canEase(draftOf([set(), set(), set()])), true);
+  assert.equal(canEase(draftOf([set(), set()])), false);
 });
 
 test("describeStep: is easy to say out loud", () => {

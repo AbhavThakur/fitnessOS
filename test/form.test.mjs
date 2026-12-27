@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_EXERCISES } from "../src/data/defaults.js";
+import { DEFAULT_EXERCISES, starterRoutines } from "../src/data/defaults.js";
 import {
   addCheckedSet,
   createHoldTimer,
@@ -78,7 +78,17 @@ const counted = Object.entries(MOVES).filter(([, m]) => !m.hold);
 test("moves: every one is a real exercise in the app", () => {
   const slugs = new Set(DEFAULT_EXERCISES.map((e) => e.slug));
   for (const slug of Object.keys(MOVES)) assert.ok(slugs.has(slug), slug);
-  assert.equal(Object.keys(MOVES).length, 22);
+  assert.equal(Object.keys(MOVES).length, 27);
+});
+
+test("home plan: every exercise is in the library and counted by the camera", () => {
+  const slugs = new Set(DEFAULT_EXERCISES.map((e) => e.slug));
+  const home = starterRoutines("home");
+  assert.equal(home.length, 2);
+  for (const { slug } of home.flatMap((r) => r.exercises))
+    assert.ok(slugs.has(slug) && MOVES[slug], slug);
+  assert.equal(starterRoutines("upper_lower").length, 5);
+  assert.deepEqual(starterRoutines("blank"), []);
 });
 
 for (const [slug, move] of counted) {

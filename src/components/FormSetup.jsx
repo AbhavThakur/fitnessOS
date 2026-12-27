@@ -55,12 +55,31 @@ function FromAbove({ move }) {
   );
 }
 
-function FromTheSide({ height }) {
+function OnBack() {
+  return (
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path
+        d="M104 134L122 108L130 137"
+        fill="none"
+        stroke={SKIN}
+        strokeWidth="8"
+      />
+      <path d="M104 134L113 121" stroke={SHORTS} strokeWidth="12" />
+      <path d="M74 134H101" stroke={SHIRT} strokeWidth="15" />
+      <circle cx="57" cy="132" r="9" fill={SKIN} />
+      <path d="M53 124a9 9 0 0 0 1 17q2 -8 -1 -17Z" fill="#1d1613" />
+    </g>
+  );
+}
+
+function FromTheSide({ height, isOnBack }) {
   const y = PHONE_Y[height];
   return (
     <svg viewBox="0 0 150 150" aria-hidden="true">
       <rect y="142" width="150" height="8" fill={FLOOR} />
-      {height === "floor" ? (
+      {isOnBack ? (
+        <OnBack />
+      ) : height === "floor" ? (
         <g strokeLinecap="round">
           <path d="M74 116L138 134" stroke={SKIN} strokeWidth="8" />
           <path d="M92 121L112 127" stroke={SHORTS} strokeWidth="12" />
@@ -111,7 +130,7 @@ export function FormSetup({ move }) {
         <figcaption>{TURN_TEXT[move.view]}</figcaption>
       </figure>
       <figure>
-        <FromTheSide height={move.phone} />
+        <FromTheSide height={move.phone} isOnBack={move.isOnBack} />
         <figcaption>{HEIGHT_TEXT[move.phone]}</figcaption>
       </figure>
     </div>

@@ -1,10 +1,10 @@
 import React from "react";
 import { Check } from "lucide-react";
-import { DAILY_HABITS } from "../lib/coach";
+import { dailyHabits } from "../lib/coach";
 import { Art } from "./Art";
 
 /** Time, sleep, steps and the three habits of the day shown. */
-export function DayCard({ dayLabel, meters, habits, onToggleHabit }) {
+export function DayCard({ dayLabel, meters, habits, weightKg, onToggleHabit }) {
   return (
     <section className="card card-stack">
       <h2>{dayLabel}</h2>
@@ -27,7 +27,7 @@ export function DayCard({ dayLabel, meters, habits, onToggleHabit }) {
         ))}
       </div>
       <div className="habit-row">
-        {DAILY_HABITS.map((h) => {
+        {dailyHabits(weightKg).map((h) => {
           const isDone = Boolean(habits[h.key]);
           return (
             <button

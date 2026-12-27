@@ -36,7 +36,7 @@ function side({ demo }, t, isFar) {
     LENGTH.shin,
     isFar && demo.farShin ? at("farShin") : at("shin"),
   );
-  const head = step(shoulder, LENGTH.neck, at("torso"));
+  const head = step(shoulder, LENGTH.neck, at(demo.head ? "head" : "torso"));
   return { hip, shoulder, elbow, wrist, knee, ankle, head };
 }
 

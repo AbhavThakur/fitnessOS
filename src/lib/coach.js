@@ -847,11 +847,20 @@ export function buildMonthlyWrapped({
   };
 }
 
-export const DAILY_HABITS = [
-  { key: "protein", label: "Protein 140g+" },
-  { key: "water", label: "Water 3L+" },
-  { key: "sleep", label: "Sleep 7h+" },
-];
+/** Protein and water follow body weight; without one the advice stays general. */
+export function dailyHabits(weightKg) {
+  const kg = Number(weightKg) || 0;
+  const protein = Math.round((kg * 1.7) / 5) * 5;
+  const water = Math.round(kg * 0.035 * 2) / 2;
+  return [
+    {
+      key: "protein",
+      label: kg ? `Protein ${protein}g+` : "Protein at each meal",
+    },
+    { key: "water", label: `Water ${kg ? water : 2}L+` },
+    { key: "sleep", label: "Sleep 7h+" },
+  ];
+}
 
 export function todayIsoKey(d = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");

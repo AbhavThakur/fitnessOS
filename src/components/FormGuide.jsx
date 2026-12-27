@@ -137,6 +137,18 @@ function Weight({ prop, near, far, isSide, box }) {
   );
 }
 
+function Chair({ move, floor }) {
+  const [x, y] = xy(demoJoints(move, 0).near.hip);
+  return (
+    <path
+      d={`M${x - 13} ${y - 26}V${floor}M${x - 13} ${y + 7}H${x + 13}V${floor}`}
+      fill="none"
+      stroke="#8fc4b1"
+      strokeWidth="3.5"
+    />
+  );
+}
+
 /** The picture never jumps, because the frame fits the whole movement. */
 function frameOf(move) {
   const points = [0, 0.25, 0.5, 0.75, 1].flatMap((t) => {
@@ -209,6 +221,7 @@ export function FormGuide({ move, isMoving = false, still = 1 }) {
           fill="#0f4f3c"
         />
       )}
+      {move.prop === "chair" && <Chair move={move} floor={floor} />}
       <Leg half={far} far={isSide} isSide={isSide} />
       {!isSide && <Leg half={near} />}
       {isSide ? (
@@ -235,7 +248,7 @@ export function FormGuide({ move, isMoving = false, still = 1 }) {
       {isSide && <Leg half={near} isSide />}
       {!isSide && <Arm half={far} />}
       <Arm half={near} />
-      {move.prop && (
+      {move.prop && move.prop !== "chair" && (
         <Weight
           prop={move.prop}
           near={near}

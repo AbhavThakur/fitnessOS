@@ -356,8 +356,8 @@ export function TrainView({
             <h2>Check your form</h2>
             <p>
               Train in front of your phone and hear every rep counted, with one
-              tip for the next set. It knows {Object.keys(MOVES).length}{" "}
-              exercises.
+              tip for the next set. It knows{" "}
+              {exercises.filter((e) => MOVES[e.slug]).length} of your exercises.
             </p>
             <button
               type="button"

@@ -1,65 +1,94 @@
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Zap, ArrowRight, ArrowLeft, Sparkles } from "lucide-react";
-import { BASELINE_BODY_SCAN } from "../data/defaults";
+import { ArrowLeft, ArrowRight, Check, Zap } from "lucide-react";
 import { WelcomePage } from "./WelcomePage";
 
+const THIS_YEAR = new Date().getFullYear();
+const LAST_STEP = 2;
+
+const PLANS = [
+  {
+    key: "home",
+    title: "At home",
+    text: "Two short beginner workouts with dumbbells and a sturdy chair.",
+    days: 2,
+  },
+  {
+    key: "full_body",
+    title: "At the gym, up to 3 days a week",
+    text: "One workout for the whole body.",
+    days: 3,
+  },
+  {
+    key: "upper_lower",
+    title: "At the gym, 4 days a week",
+    text: "Upper body and lower body on different days.",
+    days: 4,
+  },
+  {
+    key: "blank",
+    title: "I will make my own",
+    text: "Start with an empty list.",
+    days: 3,
+  },
+];
+
+function NumberField({ id, label, value, onChange, ...rest }) {
+  return (
+    <div className="field">
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        className="input"
+        type="number"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        {...rest}
+      />
+    </div>
+  );
+}
+
 export function OnboardingWizard({ user, onComplete }) {
-  const defaultName =
-    user?.user_metadata?.display_name ||
-    (user?.email
-      ? user.email
-          .split("@")[0]
-          .replace(/[._-]+/g, " ")
-          .replace(/\b\w/g, (c) => c.toUpperCase())
-      : "");
-
   const [step, setStep] = useState(0);
-  const [displayName, setDisplayName] = useState(defaultName);
-  const [heightCm, setHeightCm] = useState(181);
-  const [birthYear, setBirthYear] = useState(2000);
-  const [sex, setSex] = useState("M");
-
-  const [gymDays, setGymDays] = useState(3);
-  const [badmintonDays, setBadmintonDays] = useState(1);
-  const [treksMonth, setTreksMonth] = useState(1);
-  const [splitStyle, setSplitStyle] = useState("upper_lower");
-
-  const [scanMode, setScanMode] = useState("skip"); // 'skip' | 'custom' | 'preset'
-  const [weightKg, setWeightKg] = useState("");
-  const [bfPct, setBfPct] = useState("");
-  const [smmKg, setSmmKg] = useState("");
-  const [targetBf, setTargetBf] = useState(17.5);
   const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: user?.user_metadata?.display_name || "",
+    heightCm: "",
+    birthYear: "",
+    sex: "",
+    plan: "",
+    days: "",
+    walks: "0",
+    badminton: "0",
+    treks: "0",
+    weightKg: "",
+    fatPct: "",
+  });
+  const set = (key) => (value) => setForm((was) => ({ ...was, [key]: value }));
 
-  const handleFinish = async () => {
+  const finish = async () => {
     setSaving(true);
     try {
-      let baselineScan = null;
-      if (scanMode === "preset") {
-        baselineScan = BASELINE_BODY_SCAN;
-      } else if (scanMode === "custom" && weightKg) {
-        baselineScan = {
-          measured_at: new Date().toISOString(),
-          scan_type: bfPct || smmKg ? "full_scan" : "weigh_in",
-          weight_kg: Number(weightKg),
-          body_fat_pct: bfPct ? Number(bfPct) : null,
-          skeletal_muscle_kg: smmKg ? Number(smmKg) : null,
-        };
-      }
-
       await onComplete({
-        displayName: displayName.trim() || "Athlete",
-        heightCm,
-        birthYear,
-        sex,
-        preferredGymDays: gymDays,
-        badmintonPerWeek: badmintonDays,
-        treksPerMonth: treksMonth,
-        splitStyle,
-        baselineScan,
-        targetBfPct: baselineScan?.body_fat_pct
-          ? Number(targetBf) || null
+        displayName: form.name.trim(),
+        heightCm: form.heightCm,
+        birthYear: form.birthYear,
+        sex: form.sex,
+        preferredGymDays: form.days,
+        walksPerWeek: form.walks,
+        badmintonPerWeek: form.badminton,
+        treksPerMonth: form.treks,
+        splitStyle: form.plan,
+        baselineScan: form.weightKg
+          ? {
+              measured_at: new Date().toISOString(),
+              scan_type: form.fatPct ? "full_scan" : "weigh_in",
+              weight_kg: Number(form.weightKg),
+              body_fat_pct: form.fatPct ? Number(form.fatPct) : null,
+            }
           : null,
       });
     } finally {
@@ -69,385 +98,215 @@ export function OnboardingWizard({ user, onComplete }) {
 
   return (
     <WelcomePage>
-      <div className="auth-card stack" style={{ maxWidth: 480 }}>
-        <div className="row-between">
-          <div className="row" style={{ gap: 10 }}>
-            <div className="brand-mark">
-              <Zap size={18} fill="currentColor" />
-            </div>
-            <div>
-              <h2 style={{ fontSize: "1.2rem" }}>Set up fitnessOS</h2>
-              <div className="tiny muted">
-                Step {step + 1} of 3 • Built for any Zepp watch user
-              </div>
-            </div>
+      <form
+        className="auth-card stack"
+        style={{ maxWidth: 480 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (step < LAST_STEP) setStep(step + 1);
+          else finish();
+        }}
+      >
+        <div className="row" style={{ gap: 10 }}>
+          <div className="brand-mark">
+            <Zap size={18} fill="currentColor" />
           </div>
-          <div className="row" style={{ gap: 5 }}>
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                style={{
-                  width: step === i ? 22 : 7,
-                  height: 7,
-                  borderRadius: 99,
-                  background:
-                    step >= i ? "var(--accent)" : "var(--border-strong)",
-                  transition: "all 0.2s ease",
-                }}
-              />
-            ))}
+          <div>
+            <h2 style={{ fontSize: "1.2rem" }}>Set up fitnessOS</h2>
+            <div className="small muted">Step {step + 1} of 3</div>
           </div>
         </div>
 
-        <AnimatePresence mode="wait">
-          {step === 0 && (
-            <motion.div
-              key="step0"
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              className="stack-sm"
-            >
-              <h3>Tell us about you</h3>
-              <p className="small muted">
-                Used only to calculate protein ranges and body numbers.
-              </p>
-              <div className="field">
-                <label className="label" htmlFor="ob-name">
-                  Name
+        {step === 0 && (
+          <div className="stack-sm">
+            <h3>About you</h3>
+            <div className="field">
+              <label className="label" htmlFor="ob-name">
+                Name
+              </label>
+              <input
+                id="ob-name"
+                className="input"
+                autoComplete="given-name"
+                required
+                maxLength={60}
+                value={form.name}
+                onChange={(e) => set("name")(e.target.value)}
+              />
+            </div>
+            <div className="grid-2" style={{ gap: 10 }}>
+              <NumberField
+                id="ob-height"
+                label="Height (cm)"
+                value={form.heightCm}
+                onChange={set("heightCm")}
+                required
+                min={100}
+                max={230}
+                step="any"
+              />
+              <NumberField
+                id="ob-year"
+                label="Birth year"
+                value={form.birthYear}
+                onChange={set("birthYear")}
+                required
+                min={THIS_YEAR - 100}
+                max={THIS_YEAR - 13}
+              />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="ob-sex">
+                Sex
+              </label>
+              <select
+                id="ob-sex"
+                className="select"
+                required
+                value={form.sex}
+                onChange={(e) => set("sex")(e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose
+                </option>
+                <option value="F">Female</option>
+                <option value="M">Male</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="stack-sm">
+            <fieldset className="plan-choices">
+              <legend>Where do you want to train?</legend>
+              {PLANS.map((plan) => (
+                <label key={plan.key} className="list-item">
+                  <input
+                    type="radio"
+                    name="plan"
+                    required
+                    value={plan.key}
+                    checked={form.plan === plan.key}
+                    onChange={() =>
+                      setForm((was) => ({
+                        ...was,
+                        plan: plan.key,
+                        days: String(plan.days),
+                      }))
+                    }
+                  />
+                  <span>
+                    <strong>{plan.title}</strong>
+                    <span className="small muted">{plan.text}</span>
+                  </span>
                 </label>
-                <input
-                  id="ob-name"
-                  className="input"
-                  placeholder="Your name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-              </div>
-              <div className="grid-3" style={{ gap: 10 }}>
-                <div className="field">
-                  <label className="label" htmlFor="ob-ht">
-                    Height (cm)
-                  </label>
-                  <input
-                    id="ob-ht"
-                    className="input mono"
-                    type="number"
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor="ob-by">
-                    Birth Year
-                  </label>
-                  <input
-                    id="ob-by"
-                    className="input mono"
-                    type="number"
-                    value={birthYear}
-                    onChange={(e) => setBirthYear(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor="ob-sex">
-                    Sex
-                  </label>
-                  <select
-                    id="ob-sex"
-                    className="select"
-                    value={sex}
-                    onChange={(e) => setSex(e.target.value)}
-                  >
-                    <option value="M">Male</option>
-                    <option value="F">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-            </motion.div>
-          )}
+              ))}
+            </fieldset>
+            <h3>Your goals</h3>
+            <p className="small muted">
+              Put 0 for anything you do not do. You can change this later.
+            </p>
+            <div className="grid-2" style={{ gap: 10 }}>
+              <NumberField
+                id="ob-days"
+                label="Workouts a week"
+                value={form.days}
+                onChange={set("days")}
+                required
+                min={1}
+                max={7}
+              />
+              <NumberField
+                id="ob-walks"
+                label="Walks a week"
+                value={form.walks}
+                onChange={set("walks")}
+                min={0}
+                max={14}
+              />
+              <NumberField
+                id="ob-badminton"
+                label="Badminton a week"
+                value={form.badminton}
+                onChange={set("badminton")}
+                min={0}
+                max={7}
+              />
+              <NumberField
+                id="ob-treks"
+                label="Treks a month"
+                value={form.treks}
+                onChange={set("treks")}
+                min={0}
+                max={10}
+              />
+            </div>
+          </div>
+        )}
 
-          {step === 1 && (
-            <motion.div
-              key="step1"
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              className="stack-sm"
-            >
-              <h3>Your real weekly rhythm</h3>
-              <p className="small muted">
-                No daily-streak guilt. Pick targets that fit your actual life —
-                editable anytime.
+        {step === 2 && (
+          <div className="stack-sm">
+            <h3>Your weight, if you know it</h3>
+            <p className="small muted">
+              You can leave both empty and add them later.
+            </p>
+            <div className="grid-2" style={{ gap: 10 }}>
+              <NumberField
+                id="ob-weight"
+                label="Weight (kg)"
+                value={form.weightKg}
+                onChange={set("weightKg")}
+                required={Boolean(form.fatPct)}
+                min={21}
+                max={349}
+                step="any"
+              />
+              <NumberField
+                id="ob-fat"
+                label="Body fat (%)"
+                value={form.fatPct}
+                onChange={set("fatPct")}
+                min={2}
+                max={70}
+                step="any"
+              />
+            </div>
+            {form.plan === "home" && (
+              <p>
+                Start with light dumbbells, use a chair that cannot slide, and
+                stop if something hurts.
               </p>
-              <div className="grid-3" style={{ gap: 10 }}>
-                <div className="field">
-                  <label className="label" htmlFor="ob-gym">
-                    Gym / wk
-                  </label>
-                  <input
-                    id="ob-gym"
-                    className="input mono"
-                    type="number"
-                    min="1"
-                    max="7"
-                    value={gymDays}
-                    onChange={(e) => setGymDays(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor="ob-bad">
-                    Badminton / wk
-                  </label>
-                  <input
-                    id="ob-bad"
-                    className="input mono"
-                    type="number"
-                    min="0"
-                    max="7"
-                    value={badmintonDays}
-                    onChange={(e) => setBadmintonDays(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor="ob-trk">
-                    Treks / mo
-                  </label>
-                  <input
-                    id="ob-trk"
-                    className="input mono"
-                    type="number"
-                    min="0"
-                    max="10"
-                    value={treksMonth}
-                    onChange={(e) => setTreksMonth(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="field">
-                <span className="label">Starter Workout Split</span>
-                <div className="stack-sm" style={{ gap: 8 }}>
-                  {[
-                    [
-                      "upper_lower",
-                      "4-Day Upper / Lower + Full Body Express",
-                      "Balanced strength, court & trek recovery",
-                    ],
-                    [
-                      "full_body",
-                      "3-Day Full Body Express",
-                      "Minimalist high-ROI lifting",
-                    ],
-                    [
-                      "blank",
-                      "Start Blank",
-                      "Build custom splits from scratch",
-                    ],
-                  ].map(([key, title, desc]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className="list-item card-interactive"
-                      style={{
-                        textAlign: "left",
-                        borderColor:
-                          splitStyle === key
-                            ? "var(--accent-border)"
-                            : "var(--border)",
-                        background:
-                          splitStyle === key
-                            ? "var(--accent-soft)"
-                            : "rgb(var(--tint) / 0.025)",
-                      }}
-                      onClick={() => setSplitStyle(key)}
-                    >
-                      <div>
-                        <div className="small" style={{ fontWeight: 700 }}>
-                          {title}
-                        </div>
-                        <div className="tiny muted">{desc}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </motion.div>
-          )}
+            )}
+          </div>
+        )}
 
-          {step === 2 && (
-            <motion.div
-              key="step2"
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              className="stack-sm"
-            >
-              <h3>Optional baseline scan</h3>
-              <p className="small muted">
-                Start clean, enter your own latest weigh-in/scan, or load the
-                Dec 24 BodyAnalyse preset.
-              </p>
-
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={scanMode === "skip" ? "active" : ""}
-                  onClick={() => setScanMode("skip")}
-                >
-                  Skip
-                </button>
-                <button
-                  type="button"
-                  className={scanMode === "custom" ? "active" : ""}
-                  onClick={() => setScanMode("custom")}
-                >
-                  Enter Mine
-                </button>
-                <button
-                  type="button"
-                  className={scanMode === "preset" ? "active" : ""}
-                  onClick={() => setScanMode("preset")}
-                >
-                  Dec 24 Scan
-                </button>
-              </div>
-
-              {scanMode === "custom" && (
-                <div className="stack-sm">
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    <div className="field">
-                      <label className="label" htmlFor="ob-w">
-                        Weight (kg)
-                      </label>
-                      <input
-                        id="ob-w"
-                        inputMode="decimal"
-                        className="input mono"
-                        type="number"
-                        step="0.1"
-                        placeholder="80.0"
-                        value={weightKg}
-                        onChange={(e) => setWeightKg(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label className="label" htmlFor="ob-bf">
-                        Body Fat %
-                      </label>
-                      <input
-                        id="ob-bf"
-                        inputMode="decimal"
-                        className="input mono"
-                        type="number"
-                        step="0.1"
-                        placeholder="20.0"
-                        value={bfPct}
-                        onChange={(e) => setBfPct(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    <div className="field">
-                      <label className="label" htmlFor="ob-smm">
-                        Muscle (kg)
-                      </label>
-                      <input
-                        id="ob-smm"
-                        inputMode="decimal"
-                        className="input mono"
-                        type="number"
-                        step="0.1"
-                        placeholder="35.0"
-                        value={smmKg}
-                        onChange={(e) => setSmmKg(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label className="label" htmlFor="ob-tbf">
-                        Target BF %
-                      </label>
-                      <input
-                        id="ob-tbf"
-                        className="input mono"
-                        type="number"
-                        step="0.5"
-                        value={targetBf}
-                        onChange={(e) => setTargetBf(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {scanMode === "preset" && (
-                <div className="stat-box stack-sm" style={{ gap: 6 }}>
-                  <div
-                    className="row"
-                    style={{ gap: 6, color: "var(--accent)" }}
-                  >
-                    <Sparkles size={15} />
-                    <span className="small" style={{ fontWeight: 700 }}>
-                      BodyAnalyse NO. 2451 (Dec 24, 2026)
-                    </span>
-                  </div>
-                  <div className="tiny secondary mono">
-                    81.8 kg • 22.5% BF • 35.9 kg SMM • Visceral 8 • BMR 1,739
-                    kcal + 5 segmental zones
-                  </div>
-                  <div className="field" style={{ marginTop: 4 }}>
-                    <label className="label" htmlFor="ob-tbf2">
-                      Target Body Fat %
-                    </label>
-                    <input
-                      id="ob-tbf2"
-                      className="input mono"
-                      type="number"
-                      step="0.5"
-                      value={targetBf}
-                      onChange={(e) => setTargetBf(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="row-between" style={{ marginTop: 6 }}>
+        <div className="row-between">
           {step > 0 ? (
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setStep((s) => s - 1)}
+              onClick={() => setStep(step - 1)}
             >
               <ArrowLeft size={16} /> Back
             </button>
           ) : (
-            <div />
+            <span />
           )}
-
-          {step < 2 ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setStep((s) => s + 1)}
-            >
-              Continue <ArrowRight size={16} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={saving}
-              onClick={handleFinish}
-            >
-              {saving ? "Setting up…" : "Launch fitnessOS"}{" "}
-              <Sparkles size={16} />
-            </button>
-          )}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {step < LAST_STEP ? (
+              <>
+                Continue <ArrowRight size={16} />
+              </>
+            ) : (
+              <>
+                <Check size={16} /> {saving ? "Setting up…" : "Finish setup"}
+              </>
+            )}
+          </button>
         </div>
-      </div>
+      </form>
     </WelcomePage>
   );
 }
