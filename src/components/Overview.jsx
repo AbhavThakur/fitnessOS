@@ -34,6 +34,7 @@ import {
   placeForPlan,
   recentMuscles,
 } from "../lib/scene";
+import { AvatarSheet } from "./AvatarSheet";
 import { DayScene } from "./DayScene";
 import { WeekBoard } from "./WeekBoard";
 import { Targets } from "./Targets";
@@ -63,6 +64,7 @@ const PAST_TITLES = {
 
 /** `day` is a date key, or null for today. */
 export function Overview({
+  onSaveAvatar,
   day,
   onSelectDay,
   profile,
@@ -93,6 +95,7 @@ export function Overview({
   onToast,
 }) {
   const [openRecap, setOpenRecap] = useState(null);
+  const [isCustomising, setIsCustomising] = useState(false);
   const [coach, setCoach] = useState(null);
   const customTypes = profile?.custom_activity_types || [];
   const weekStartsOn = profile?.week_starts_on || "monday";
@@ -315,8 +318,15 @@ export function Overview({
 
   return (
     <div className="stack overview">
+      {isCustomising && (
+        <AvatarSheet
+          onSave={onSaveAvatar}
+          onClose={() => setIsCustomising(false)}
+        />
+      )}
       <DayScene
         key={dayKey}
+        onCustomise={() => setIsCustomising(true)}
         place={day ? placeForDay(sessionsOn(day)) : placeForPlan(plan.kind)}
         air={day ? "day" : airFor(sceneTime)}
         score={score}

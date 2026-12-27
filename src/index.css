@@ -1431,6 +1431,68 @@ h3 {
   margin-left: auto;
 }
 
+.avatar-preview {
+  flex: none;
+  height: 230px;
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+}
+
+.avatar-preview .scene-athlete {
+  position: static;
+  width: auto;
+  height: 100%;
+}
+
+.avatar-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+}
+
+.avatar-choices legend {
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.avatar-choices label {
+  position: relative;
+  cursor: pointer;
+}
+
+.avatar-choices input {
+  position: absolute;
+  opacity: 0;
+}
+
+.avatar-choices span {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+.avatar-choices .swatch {
+  padding: 0;
+}
+
+.avatar-choices input:checked + span {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px var(--action);
+}
+
+.avatar-choices input:focus-visible + span {
+  outline: 3px solid var(--sky);
+  outline-offset: 4px;
+}
+
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 
 @media (max-width: 980px) {

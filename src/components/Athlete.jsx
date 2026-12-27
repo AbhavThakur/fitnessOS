@@ -1,12 +1,8 @@
 import React from "react";
+import { useFigure } from "../lib/avatar";
 import { between, joints } from "../lib/figure";
 
 const KIT = {
-  skin: "#b87a50",
-  skinShade: "#935a37",
-  hair: "#1d1613",
-  shirt: "#f4f6f8",
-  shirtShade: "#c3cede",
   shorts: "#1c2b4a",
   shortsShade: "#121d35",
   shoe: "#ffffff",
@@ -38,7 +34,10 @@ function Limb({ from, to, r1, r2, fill }) {
 }
 
 function Leg({ hip, knee, ankle, worked, facing, far }) {
-  const skin = far ? KIT.skinShade : KIT.skin;
+  const look = useFigure();
+  const skin = far ? look.skinShade : look.skin;
+  // Longer shorts for a woman
+  const hem = look.isWoman ? 0.82 : 0.56;
   const flat = Math.abs(ankle[0] - knee[0]) > 70;
   return (
     <g>
@@ -59,14 +58,14 @@ function Leg({ hip, knee, ankle, worked, facing, far }) {
       />
       <Limb
         from={hip}
-        to={between(hip, knee, 0.56)}
+        to={between(hip, knee, hem)}
         r1={28}
-        r2={24}
+        r2={look.isWoman ? 19 : 24}
         fill={far ? KIT.shortsShade : KIT.shorts}
       />
       {!flat && (
         <g transform={`translate(${ankle[0]} ${ankle[1]}) scale(${facing} 1)`}>
-          <Limb from={[0, -4]} to={[0, 4]} r1={9} r2={9} fill={KIT.shirt} />
+          <Limb from={[0, -4]} to={[0, 4]} r1={9} r2={9} fill="#f4f6f8" />
           <path
             d="M-11 2 Q-13 16 -11 20 L27 20 Q29 10 14 5 L10 0 Q0 6 -11 2Z"
             fill={KIT.shoe}
@@ -79,40 +78,63 @@ function Leg({ hip, knee, ankle, worked, facing, far }) {
 }
 
 function Arm({ shoulder, elbow, hand, armWorked, shoulderWorked, far }) {
-  const skin = far ? KIT.skinShade : KIT.skin;
+  const look = useFigure();
+  const skin = far ? look.skinShade : look.skin;
+  const slim = look.isWoman ? 3 : 0;
   return (
     <g>
       <Limb
         from={shoulder}
         to={elbow}
-        r1={17}
-        r2={12}
+        r1={17 - slim}
+        r2={12 - slim / 2}
         fill={armWorked ? KIT.worked : skin}
       />
-      <Limb from={elbow} to={hand} r1={13} r2={8} fill={skin} />
-      <circle cx={hand[0]} cy={hand[1]} r="10" fill={skin} />
+      <Limb
+        from={elbow}
+        to={hand}
+        r1={13 - slim}
+        r2={8 - slim / 3}
+        fill={skin}
+      />
+      <circle cx={hand[0]} cy={hand[1]} r={10 - slim / 2} fill={skin} />
       <Limb
         from={shoulder}
-        to={between(shoulder, elbow, 0.45)}
-        r1={21}
-        r2={18}
-        fill={shoulderWorked ? KIT.worked : far ? KIT.shirtShade : KIT.shirt}
+        to={between(shoulder, elbow, look.isWoman ? 0.2 : 0.45)}
+        r1={21 - slim * 1.5}
+        r2={18 - slim}
+        fill={shoulderWorked ? KIT.worked : far ? look.shirtShade : look.shirt}
       />
     </g>
   );
 }
 
+const TORSOS = {
+  man: {
+    body: "M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -40 8 L40 8 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z",
+    shade:
+      "M22 -131 Q50 -130 62 -108 Q48 -62 35 -34 Q36 -10 40 8 L14 8 Q20 -40 26 -70 Q34 -104 22 -131Z",
+  },
+  woman: {
+    body: "M-16 -130 Q-38 -128 -50 -110 Q-42 -90 -36 -76 Q-26 -56 -27 -44 Q-30 -22 -44 -2 L-42 10 L42 10 L44 -2 Q30 -22 27 -44 Q26 -56 36 -76 Q42 -90 50 -110 Q38 -128 16 -130 Q0 -110 -16 -130Z",
+    shade:
+      "M18 -129 Q38 -128 50 -110 Q42 -90 36 -76 Q26 -56 27 -44 Q30 -22 44 -2 L42 10 L14 10 Q16 -34 20 -62 Q28 -104 18 -129Z",
+  },
+};
+
 function Torso({ hip, tilt, worked }) {
+  const look = useFigure();
+  const shape = TORSOS[look.isWoman ? "woman" : "man"];
   return (
     <g transform={`translate(${hip[0]} ${hip[1]}) rotate(${tilt})`}>
-      <path
-        d="M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -40 8 L40 8 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z"
-        fill={KIT.shirt}
-      />
-      <path
-        d="M22 -131 Q50 -130 62 -108 Q48 -62 35 -34 Q36 -10 40 8 L14 8 Q20 -40 26 -70 Q34 -104 22 -131Z"
-        fill={KIT.shirtShade}
-      />
+      <path d={shape.body} fill={look.shirt} />
+      <path d={shape.shade} fill={look.shirtShade} />
+      {look.isWoman && (
+        <path
+          d="M-36 -16 Q0 -8 36 -16 L44 -2 L42 10 L-42 10 L-44 -2Z"
+          fill={KIT.shorts}
+        />
+      )}
       {worked.has("Back") && (
         <path
           d="M-46 -84 Q-42 -56 -34 -36 L-26 -44 Q-34 -66 -46 -84Z M46 -84 Q42 -56 34 -36 L26 -44 Q34 -66 46 -84Z"
@@ -135,33 +157,60 @@ function Torso({ hip, tilt, worked }) {
   );
 }
 
+/** The hair that hangs behind the body. */
+function HairBack({ head, tilt }) {
+  const { hair, hairStyle } = useFigure();
+  return (
+    <g
+      transform={`translate(${head[0]} ${head[1]}) rotate(${tilt})`}
+      fill={hair}
+    >
+      {hairStyle === "long" && (
+        <path d="M-27 -16 Q-36 30 -34 64 Q-18 76 -8 56 L8 56 Q18 76 34 64 Q36 30 27 -16 Q20 -44 0 -44 Q-20 -44 -27 -16Z" />
+      )}
+      {hairStyle === "ponytail" && (
+        <path d="M12 -32 Q46 -36 47 0 Q48 34 30 54 Q34 22 20 -4Z" />
+      )}
+      {hairStyle === "bun" && <circle cy="-43" r="15" />}
+    </g>
+  );
+}
+
 function Head({ head, neck, tilt }) {
+  const look = useFigure();
+  const slim = look.isWoman ? 2 : 0;
   return (
     <g>
       <Limb
         from={between(neck, head, 0.4)}
         to={neck}
-        r1={12}
-        r2={14}
-        fill={KIT.skinShade}
+        r1={12 - slim}
+        r2={14 - slim}
+        fill={look.skinShade}
       />
       <g transform={`translate(${head[0]} ${head[1]}) rotate(${tilt})`}>
         <path
-          d="M-23 -12 Q-24 -32 0 -33 Q24 -32 23 -12 Q24 8 15 20 Q7 30 0 30 Q-7 30 -15 20 Q-24 8 -23 -12Z"
-          fill={KIT.skin}
+          d={
+            look.isWoman
+              ? "M-21 -12 Q-22 -32 0 -33 Q22 -32 21 -12 Q21 8 12 20 Q6 29 0 29 Q-6 29 -12 20 Q-21 8 -21 -12Z"
+              : "M-23 -12 Q-24 -32 0 -33 Q24 -32 23 -12 Q24 8 15 20 Q7 30 0 30 Q-7 30 -15 20 Q-24 8 -23 -12Z"
+          }
+          fill={look.skin}
         />
         <path
-          d="M8 -32 Q24 -30 23 -12 Q24 8 15 20 Q7 30 0 30 Q12 12 12 -8Z"
-          fill={KIT.skinShade}
+          d="M8 -32 Q22 -30 21 -12 Q21 8 12 20 Q6 29 0 29 Q11 12 11 -8Z"
+          fill={look.skinShade}
           opacity="0.55"
         />
-        <path
-          d="M-22 4 Q-20 20 -11 27 Q-5 33 0 33 Q5 33 11 27 Q20 20 22 4 Q15 16 7 15 Q0 12 -7 15 Q-15 16 -22 4Z"
-          fill={KIT.hair}
-        />
+        {look.beard && (
+          <path
+            d="M-22 4 Q-20 20 -11 27 Q-5 33 0 33 Q5 33 11 27 Q20 20 22 4 Q15 16 7 15 Q0 12 -7 15 Q-15 16 -22 4Z"
+            fill={look.hair}
+          />
+        )}
         <path
           d="M-25 -6 Q-31 -30 -14 -39 Q6 -49 22 -36 Q31 -24 25 -6 Q22 -20 12 -23 Q-6 -20 -17 -23 Q-23 -18 -25 -6Z"
-          fill={KIT.hair}
+          fill={look.hair}
         />
       </g>
     </g>
@@ -210,6 +259,7 @@ function BehindProps({ place }) {
 }
 
 function FrontProps({ place }) {
+  const { skin } = useFigure();
   if (place === "stand") return null;
   if (place === "gym")
     return (
@@ -217,8 +267,8 @@ function FrontProps({ place }) {
         <rect x="8" y="240" width="384" height="8" rx="4" fill="#dfe5ec" />
         <Plates x={78} side={-1} />
         <Plates x={322} side={1} />
-        <circle cx="146" cy="244" r="11" fill={KIT.skin} />
-        <circle cx="254" cy="244" r="11" fill={KIT.skin} />
+        <circle cx="146" cy="244" r="11" fill={skin} />
+        <circle cx="254" cy="244" r="11" fill={skin} />
       </g>
     );
   if (place === "court")
@@ -244,7 +294,7 @@ function FrontProps({ place }) {
             strokeWidth="1.4"
           />
         </g>
-        <circle cx="276" cy="58" r="11" fill={KIT.skin} />
+        <circle cx="276" cy="58" r="11" fill={skin} />
         <g transform="translate(150 -34) rotate(-38)">
           <path d="M-13 -26 L13 -26 L7 0 L-7 0Z" fill="#fff" />
           <path
@@ -272,7 +322,7 @@ function FrontProps({ place }) {
           strokeWidth="6"
           strokeLinecap="round"
         />
-        <circle cx="294" cy="232" r="11" fill={KIT.skin} />
+        <circle cx="294" cy="232" r="11" fill={skin} />
       </g>
     );
   return (
@@ -286,14 +336,15 @@ function FrontProps({ place }) {
         fill="none"
         strokeLinecap="round"
       />
-      <circle cx="184" cy="312" r="11" fill={KIT.skin} />
-      <circle cx="216" cy="312" r="11" fill={KIT.skin} />
+      <circle cx="184" cy="312" r="11" fill={skin} />
+      <circle cx="216" cy="312" r="11" fill={skin} />
     </g>
   );
 }
 
 /** Front view with every zone in its own colour: `paint` is { left_arm, right_arm, trunk, left_leg, right_leg }. */
 export function BodyFigure({ paint, onSelect }) {
+  const look = useFigure();
   const j = joints("stand");
   const zone = (key, children) => (
     <g
@@ -306,7 +357,7 @@ export function BodyFigure({ paint, onSelect }) {
     </g>
   );
   return (
-    <svg className="body-figure" viewBox="96 26 208 424" aria-hidden="true">
+    <svg className="body-figure" viewBox="96 8 208 442" aria-hidden="true">
       <ellipse
         cx="200"
         cy="440"
@@ -314,6 +365,7 @@ export function BodyFigure({ paint, onSelect }) {
         ry="9"
         fill="rgb(var(--tint) / 0.12)"
       />
+      <HairBack head={j.head} tilt={0} />
       {["left", "right"].map((side, i) => {
         const [knee, ankle] = j.legs[i];
         return zone(
@@ -338,7 +390,11 @@ export function BodyFigure({ paint, onSelect }) {
         "trunk",
         <path
           transform={`translate(${j.hip[0]} ${j.hip[1]})`}
-          d="M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -42 10 Q0 26 42 10 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z"
+          d={
+            look.isWoman
+              ? TORSOS.woman.body
+              : "M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -42 10 Q0 26 42 10 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z"
+          }
         />,
       )}
       <Head head={j.head} neck={j.neck} tilt={0} />
@@ -349,7 +405,7 @@ export function BodyFigure({ paint, onSelect }) {
           <>
             <Limb from={j.shoulders[i]} to={elbow} r1={20} r2={13} />
             <Limb from={elbow} to={hand} r1={14} r2={9} />
-            <circle cx={hand[0]} cy={hand[1]} r="12" fill={KIT.skin} />
+            <circle cx={hand[0]} cy={hand[1]} r="12" fill={look.skin} />
           </>,
         );
       })}
@@ -358,11 +414,16 @@ export function BodyFigure({ paint, onSelect }) {
 }
 
 export function Athlete({ place, muscles }) {
+  const { isWoman } = useFigure();
   const j = joints(place);
   const worked = new Set(muscles);
+  const inset = isWoman ? 7 : 0;
   const arm = (i) => (
     <Arm
-      shoulder={j.shoulders[i]}
+      shoulder={[
+        j.shoulders[i][0] + (i === 0 ? inset : -inset),
+        j.shoulders[i][1],
+      ]}
       elbow={j.arms[i][0]}
       hand={j.arms[i][1]}
       armWorked={worked.has("Arms")}
@@ -384,6 +445,7 @@ export function Athlete({ place, muscles }) {
     <svg className="scene-athlete" viewBox="0 0 400 460" aria-hidden="true">
       <ellipse cx="200" cy="442" rx="132" ry="13" fill="rgb(6 12 28 / 0.32)" />
       <BehindProps place={place} />
+      <HairBack head={j.head} tilt={j.tilt} />
       {leg(1)}
       {leg(0)}
       <Torso hip={j.hip} tilt={j.tilt} worked={worked} />

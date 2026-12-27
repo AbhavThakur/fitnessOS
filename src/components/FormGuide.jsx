@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { useFigure } from "../lib/avatar";
 import { demoJoints } from "../lib/formDemo";
 
-const SKIN = "#b87a50";
-const SKIN_FAR = "#935a37";
-const SHIRT = "#f4f6f8";
 const SHORTS = "#1c2b4a";
 const SHORTS_FAR = "#121d35";
 const IRON = "#dfe5ec";
@@ -29,8 +27,9 @@ function Line({ from, to, width, color }) {
 }
 
 function Leg({ half, far, isSide }) {
+  const look = useFigure();
   const { hip, knee, ankle } = half;
-  const skin = far ? SKIN_FAR : SKIN;
+  const skin = far ? look.skinShade : look.skin;
   const shin = Math.hypot(ankle[0] - knee[0], ankle[1] - knee[1]);
   // Square to the shin, so it also points down in a push-up
   const toe = isSide
@@ -55,17 +54,18 @@ function Leg({ half, far, isSide }) {
 }
 
 function Arm({ half }) {
+  const look = useFigure();
   const { shoulder, elbow, wrist } = half;
   return (
     <>
-      <Line from={shoulder} to={elbow} width={6} color={SKIN} />
+      <Line from={shoulder} to={elbow} width={6} color={look.skin} />
       <Line
         from={shoulder}
-        to={part(shoulder, elbow, 0.4)}
+        to={part(shoulder, elbow, look.isWoman ? 0.2 : 0.4)}
         width={8}
-        color={SHIRT}
+        color={look.shirt}
       />
-      <Line from={elbow} to={wrist} width={5} color={SKIN} />
+      <Line from={elbow} to={wrist} width={5} color={look.skin} />
     </>
   );
 }
@@ -188,6 +188,7 @@ function useLoop(isMoving, still) {
 
 /** A person doing the exercise, drawn from the same angles the counter is tested with. */
 export function FormGuide({ move, isMoving = false, still = 1 }) {
+  const look = useFigure();
   const t = useLoop(isMoving, still);
   const { near, far } = demoJoints(move, t);
   const isSide = move.view === "side";
@@ -225,24 +226,50 @@ export function FormGuide({ move, isMoving = false, still = 1 }) {
       <Leg half={far} far={isSide} isSide={isSide} />
       {!isSide && <Leg half={near} />}
       {isSide ? (
-        <Line from={near.hip} to={near.shoulder} width={14} color={SHIRT} />
+        <Line
+          from={near.hip}
+          to={near.shoulder}
+          width={look.isWoman ? 12 : 14}
+          color={look.shirt}
+        />
       ) : (
         <polygon
           points={[near.shoulder, far.shoulder, far.hip, near.hip]
             .map((p) => xy(p).join(","))
             .join(" ")}
-          fill={SHIRT}
-          stroke={SHIRT}
+          fill={look.shirt}
+          stroke={look.shirt}
           strokeWidth="8"
           strokeLinejoin="round"
         />
       )}
       <g transform={`translate(${headX} ${headY}) rotate(${headTurn})`}>
-        <circle r="6.8" fill={SKIN} />
-        {isSide && <path d="M6 -1.5l3.2 3.2l-3.6 1.300z" fill={SKIN} />}
+        {look.hairStyle === "long" && (
+          <path
+            d={
+              isSide ? "M-2 -7q-10 2 -8 18h7Z" : "M-9 12v-12a9 9 0 0 1 18 0v12Z"
+            }
+            fill={look.hair}
+          />
+        )}
+        {look.hairStyle === "ponytail" && (
+          <path
+            d={
+              isSide
+                ? "M-5 -4q-10 0 -6 12q2 -6 6 -6Z"
+                : "M5 -5q9 1 5 14q-1 -7 -5 -8Z"
+            }
+            fill={look.hair}
+          />
+        )}
+        {look.hairStyle === "bun" && (
+          <circle cx={isSide ? -5 : 0} cy="-8" r="3.6" fill={look.hair} />
+        )}
+        <circle r="6.8" fill={look.skin} />
+        {isSide && <path d="M6 -1.5l3.2 3.2l-3.6 1.300z" fill={look.skin} />}
         <path
           d="M-7 1a7 7.400 0 0 1 14 -1.500q-4 -2.500 -8 -1.500q-3.500 1 -6 3Z"
-          fill="#1d1613"
+          fill={look.hair}
         />
       </g>
       {isSide && <Leg half={near} isSide />}

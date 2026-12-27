@@ -68,6 +68,7 @@ export function DayScene({
   action,
   isPast,
   onDetails,
+  onCustomise,
 }) {
   const placed = placePins(place, pins);
   return (
@@ -132,6 +133,9 @@ export function DayScene({
               <Play size={16} fill="currentColor" /> {action.label}
             </button>
           )}
+          <button type="button" className="scene-link" onClick={onCustomise}>
+            Change look
+          </button>
           <button type="button" className="scene-link" onClick={onDetails}>
             See your recovery
           </button>

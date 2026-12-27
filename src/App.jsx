@@ -49,6 +49,7 @@ import {
   saveWorkoutDraft,
   loadWorkoutDraft,
   clearWorkoutDraft,
+  saveAvatar,
   watchStatus,
   watchSync,
 } from "./lib/supabase";
@@ -85,6 +86,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Overview } from "./components/Overview";
 import { isInstalled, startSteps, thisDevice } from "./lib/install";
 import { catchGoogleReturn } from "./lib/googleReturn";
+import { AvatarContext, readAvatar } from "./lib/avatar";
 import { TopBar } from "./components/TopBar";
 import { QuickLogDrawer } from "./components/QuickLogDrawer";
 import { ScreenSkeleton } from "./components/Skeleton";
@@ -546,6 +548,23 @@ export function App() {
         : lastSyncedAt
           ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
           : "Refresh";
+
+  const savedAvatar = session?.user?.user_metadata?.avatar;
+  const avatar = useMemo(
+    () => readAvatar(savedAvatar, data.profile?.sex),
+    [savedAvatar, data.profile?.sex],
+  );
+  // The signed-in user is updated by the auth listener
+  const handleSaveAvatar = async (next) => {
+    try {
+      await saveAvatar(next);
+      pushToast("Your look is saved.", "success");
+      return true;
+    } catch (err) {
+      pushToast(`Could not save your look: ${err.message}`, "error");
+      return false;
+    }
+  };
 
   const activities = useMemo(
     () => dropLoggedWatchGym(data.activities, data.workoutSessions),
@@ -1172,382 +1191,391 @@ export function App() {
   const nextRoutine = pickNextRoutine(data.routines, data.workoutSessions);
 
   return (
-    <div className="app-shell" data-collapsed={collapsed}>
-      {/* Desktop Sidebar */}
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">
-            <Zap size={18} fill="currentColor" />
-          </div>
-          <div className="brand-name brand-text">fitnessOS</div>
-        </div>
-
-        <nav className="sidebar-nav" aria-label="Primary navigation">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              className={`nav-item ${tab === id ? "active" : ""}`}
-              aria-current={tab === id ? "page" : undefined}
-              aria-label={label}
-              title={collapsed ? label : undefined}
-              onClick={() => openTab(id)}
-            >
-              <Icon size={18} />
-              <span className="nav-label">{label}</span>
-              {id === "train" && activeDraft && (
-                <span
-                  className="badge badge-accent nav-label"
-                  style={{ marginLeft: "auto" }}
-                >
-                  Live
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className={`status-pill ${health ? (health.ok ? "ok" : "err") : ""}`}
-            onClick={() => syncWatch({ manual: true })}
-            disabled={syncing}
-            aria-label={`${syncLabel}. Get the latest watch data`}
-            title={collapsed ? syncLabel : "Get the latest watch data"}
-          >
-            <span className="row nav-label" style={{ gap: 6 }}>
-              <span className="dot" />
-              {syncLabel}
-            </span>
-            <RefreshCw size={13} className={syncing ? "spin" : ""} />
-          </button>
-          <button
-            type="button"
-            className="nav-item"
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Open the sidebar" : "Close the sidebar"}
-            onClick={toggleSidebar}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={18} />
-            ) : (
-              <PanelLeftClose size={18} />
-            )}
-            <span className="nav-label">Collapse</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="main-wrap">
-        <main className="main-content">
-          <TopBar
-            name={data.profile?.display_name || "Athlete"}
-            viewDate={tab === "today" ? viewDate : null}
-            isToday={!day}
-            onMoveDay={moveDay}
-            onToday={() => setDay(null)}
-            weekStreak={weekStreak}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            syncLabel={syncLabel}
-            syncing={syncing}
-            onSync={() => syncWatch({ manual: true })}
-            onQuickLog={() => setQuickLogOpen(true)}
-            onSettings={() => openTab("settings")}
-          />
-
-          {health && !health.ok && (
-            <div
-              className={`banner ${health.reason === "offline" ? "warn" : "error"}`}
-              style={{ marginBottom: 16 }}
-            >
-              <span>
-                {health.message || "Database connection unavailable."}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => refreshData(session.user)}
-              >
-                Retry
-              </button>
+    <AvatarContext.Provider value={avatar}>
+      <div className="app-shell" data-collapsed={collapsed}>
+        {/* Desktop Sidebar */}
+        <aside className="sidebar">
+          <div className="brand">
+            <div className="brand-mark">
+              <Zap size={18} fill="currentColor" />
             </div>
-          )}
+            <div className="brand-name brand-text">fitnessOS</div>
+          </div>
 
-          {!data.profile && (loadingData || health?.ok !== false) ? (
-            <ScreenSkeleton />
-          ) : (
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={tab}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <ErrorBoundary>
-                  <Suspense fallback={<ScreenSkeleton />}>
-                    {tab === "today" && (
-                      <Overview
-                        day={day}
-                        onSelectDay={selectDay}
-                        profile={data.profile}
-                        routines={data.routines}
-                        workoutSessions={data.workoutSessions}
-                        workoutSets={data.workoutSets}
-                        activities={activities}
-                        bodyScans={data.bodyScans}
-                        goals={data.goals}
-                        telemetry={data.telemetry}
-                        signals={signals}
-                        weekSummary={weekSummary}
-                        monthSummary={monthSummary}
-                        exerciseRecords={exerciseRecords}
-                        readiness={readiness}
-                        consistency={consistency}
-                        weekStreak={weekStreak}
-                        hasActiveDraft={Boolean(activeDraft)}
-                        onStartWorkout={handleStartWorkout}
-                        onResumeWorkout={() => openTab("train")}
-                        onToggleHabit={handleToggleHabit}
-                        onQuickLog={() => setQuickLogOpen(true)}
-                        onOpenBodyScan={openBodyScan}
-                        onOpenDetail={setDetailItem}
-                        onEditItem={handleEditItem}
-                        onDeleteItem={handleDeleteItem}
-                        onNavigate={openTab}
-                        onToast={pushToast}
-                      />
-                    )}
-
-                    {tab === "train" && (
-                      <TrainView
-                        key={activeDraft?.started_at || "idle"}
-                        routines={data.routines}
-                        nextRoutine={nextRoutine}
-                        exercises={data.exercises}
-                        workoutSets={data.workoutSets}
-                        exerciseRecords={exerciseRecords}
-                        activeDraft={activeDraft}
-                        isEasyDay={readiness?.mode === "recover"}
-                        onStartWorkout={handleStartWorkout}
-                        onUpdateDraft={setActiveDraft}
-                        onFinishDraft={handleFinishDraft}
-                        onDiscardDraft={handleDiscardDraft}
-                        onCreateRoutine={handleCreateRoutine}
-                        onUpdateRoutine={handleUpdateRoutine}
-                        onDeleteRoutine={handleDeleteRoutine}
-                        onCreateExercise={handleCreateExercise}
-                        onOpenPlateCalc={(w) =>
-                          setPlateModal({ open: true, weight: w })
-                        }
-                      />
-                    )}
-
-                    {tab === "progress" && (
-                      <ProgressView
-                        key={section}
-                        initialTab={section || "activities"}
-                        profile={data.profile}
-                        workoutSessions={data.workoutSessions}
-                        workoutSets={data.workoutSets}
-                        activities={activities}
-                        bodyScans={data.bodyScans}
-                        signals={signals}
-                        onOpenActivityLog={openActivityLog}
-                        telemetry={data.telemetry}
-                        onOpenDetail={setDetailItem}
-                        onOpenBodyScan={openBodyScan}
-                        onDeleteBodyScan={handleDeleteBodyScan}
-                      />
-                    )}
-
-                    {tab === "goals" && (
-                      <GoalsView
-                        profile={data.profile}
-                        goals={data.goals}
-                        exercises={data.exercises}
-                        weekSummary={weekSummary}
-                        monthSummary={monthSummary}
-                        latestBodyScan={latestBodyScan}
-                        exerciseRecords={exerciseRecords}
-                        onCreateGoal={handleCreateGoal}
-                        onUpdateGoal={handleUpdateGoal}
-                        onDeleteGoal={handleDeleteGoal}
-                      />
-                    )}
-
-                    {tab === "settings" && (
-                      <SettingsView
-                        key={data.profile?.user_id}
-                        profile={data.profile}
-                        userEmail={session.user.email}
-                        bodyScans={data.bodyScans}
-                        health={health}
-                        theme={theme}
-                        canPrompt={canPrompt}
-                        lastBackupAt={lastBackupAt}
-                        onSaveWeight={handleSaveBodyScan}
-                        onDeleteWeight={handleDeleteBodyScan}
-                        onOpenBodyScan={openBodyScan}
-                        onNavigate={openTab}
-                        onUpdateProfile={handleUpdateProfile}
-                        onInstall={handleInstallPwa}
-                        onWatchChange={setWatchConnected}
-                        onSynced={handleSynced}
-                        onToggleTheme={toggleTheme}
-                        onCheckHealth={runHealthCheck}
-                        onExportJson={handleExportJson}
-                        onRestoreBackup={handleRestoreBackup}
-                        onSignOut={handleSignOut}
-                        onToast={pushToast}
-                      />
-                    )}
-                  </Suspense>
-                </ErrorBoundary>
-              </motion.div>
-            </AnimatePresence>
-          )}
-        </main>
-      </div>
-
-      {/* Mobile Bottom Navigation, with quick log in the middle */}
-      <nav className="mobile-bottom-nav" aria-label="Bottom navigation">
-        {NAV_ITEMS.filter((n) => !n.sidebarOnly).map(
-          ({ id, label, icon: Icon }, i) => (
-            <React.Fragment key={id}>
-              {i === 2 && (
-                <button
-                  type="button"
-                  className="mob-log"
-                  aria-label="Quick log"
-                  onClick={() => setQuickLogOpen(true)}
-                >
-                  <Plus size={24} strokeWidth={2.6} />
-                </button>
-              )}
+          <nav className="sidebar-nav" aria-label="Primary navigation">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
               <button
+                key={id}
                 type="button"
-                className={`mob-tab ${tab === id ? "active" : ""}`}
+                className={`nav-item ${tab === id ? "active" : ""}`}
                 aria-current={tab === id ? "page" : undefined}
+                aria-label={label}
+                title={collapsed ? label : undefined}
                 onClick={() => openTab(id)}
               >
-                {tab === id && (
-                  <motion.span
-                    layoutId="tab-highlight"
-                    className="mob-tab-highlight"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  />
+                <Icon size={18} />
+                <span className="nav-label">{label}</span>
+                {id === "train" && activeDraft && (
+                  <span
+                    className="badge badge-accent nav-label"
+                    style={{ marginLeft: "auto" }}
+                  >
+                    Live
+                  </span>
                 )}
-                <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
-                <span>{label}</span>
               </button>
-            </React.Fragment>
-          ),
-        )}
-      </nav>
+            ))}
+          </nav>
 
-      {quickLogOpen && (
-        <QuickLogDrawer
-          workoutLabel={
-            activeDraft
-              ? "Resume workout"
-              : `Start ${nextRoutine?.title || "a workout"}`
-          }
-          onStartWorkout={() =>
-            activeDraft
-              ? openTab("train")
-              : handleStartWorkout(nextRoutine || null)
-          }
-          onLogActivity={openActivityLog}
-          onLogBody={openBodyScan}
-          onClose={() => setQuickLogOpen(false)}
-        />
-      )}
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              className={`status-pill ${health ? (health.ok ? "ok" : "err") : ""}`}
+              onClick={() => syncWatch({ manual: true })}
+              disabled={syncing}
+              aria-label={`${syncLabel}. Get the latest watch data`}
+              title={collapsed ? syncLabel : "Get the latest watch data"}
+            >
+              <span className="row nav-label" style={{ gap: 6 }}>
+                <span className="dot" />
+                {syncLabel}
+              </span>
+              <RefreshCw size={13} className={syncing ? "spin" : ""} />
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? "Open the sidebar" : "Close the sidebar"}
+              onClick={toggleSidebar}
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={18} />
+              ) : (
+                <PanelLeftClose size={18} />
+              )}
+              <span className="nav-label">Collapse</span>
+            </button>
+          </div>
+        </aside>
 
-      {/* Modals */}
-      <Suspense fallback={null}>
-        {firstSteps && !isTraining && (
-          <GetStarted
-            steps={firstSteps}
-            canPrompt={canPrompt}
-            onInstall={handleInstallPwa}
-            onToast={pushToast}
-            onSynced={handleSynced}
-            onWatchChange={setWatchConnected}
-            onClose={closeFirstSteps}
-          />
-        )}
+        {/* Main Content */}
+        <div className="main-wrap">
+          <main className="main-content">
+            <TopBar
+              name={data.profile?.display_name || "Athlete"}
+              viewDate={tab === "today" ? viewDate : null}
+              isToday={!day}
+              onMoveDay={moveDay}
+              onToday={() => setDay(null)}
+              weekStreak={weekStreak}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              syncLabel={syncLabel}
+              syncing={syncing}
+              onSync={() => syncWatch({ manual: true })}
+              onQuickLog={() => setQuickLogOpen(true)}
+              onSettings={() => openTab("settings")}
+            />
 
-        {detailItem && (
-          <ActivityDetailModal
-            key={detailItem.raw.id}
-            item={detailItem.raw}
-            kind={detailItem.kind}
-            activities={data.activities}
-            workoutSets={data.workoutSets}
-            customTypes={data.profile?.custom_activity_types || []}
-            onEdit={() => {
-              setDetailItem(null);
-              handleEditItem(detailItem);
-            }}
-            onDelete={() => {
-              setDetailItem(null);
-              handleDeleteItem(detailItem);
-            }}
-            onClose={() => setDetailItem(null)}
-          />
-        )}
+            {health && !health.ok && (
+              <div
+                className={`banner ${health.reason === "offline" ? "warn" : "error"}`}
+                style={{ marginBottom: 16 }}
+              >
+                <span>
+                  {health.message || "Database connection unavailable."}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => refreshData(session.user)}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
-        {activityModal.open && (
-          <ActivityLogModal
-            open
-            initialType={activityModal.type}
-            customTypes={data.profile?.custom_activity_types || []}
-            existingActivity={activityModal.existing}
-            onSave={handleSaveActivity}
-            onClose={() =>
-              setActivityModal({
-                open: false,
-                type: "badminton",
-                existing: null,
-              })
+            {!data.profile && (loadingData || health?.ok !== false) ? (
+              <ScreenSkeleton />
+            ) : (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={tab}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <ErrorBoundary>
+                    <Suspense fallback={<ScreenSkeleton />}>
+                      {tab === "today" && (
+                        <Overview
+                          onSaveAvatar={handleSaveAvatar}
+                          day={day}
+                          onSelectDay={selectDay}
+                          profile={data.profile}
+                          routines={data.routines}
+                          workoutSessions={data.workoutSessions}
+                          workoutSets={data.workoutSets}
+                          activities={activities}
+                          bodyScans={data.bodyScans}
+                          goals={data.goals}
+                          telemetry={data.telemetry}
+                          signals={signals}
+                          weekSummary={weekSummary}
+                          monthSummary={monthSummary}
+                          exerciseRecords={exerciseRecords}
+                          readiness={readiness}
+                          consistency={consistency}
+                          weekStreak={weekStreak}
+                          hasActiveDraft={Boolean(activeDraft)}
+                          onStartWorkout={handleStartWorkout}
+                          onResumeWorkout={() => openTab("train")}
+                          onToggleHabit={handleToggleHabit}
+                          onQuickLog={() => setQuickLogOpen(true)}
+                          onOpenBodyScan={openBodyScan}
+                          onOpenDetail={setDetailItem}
+                          onEditItem={handleEditItem}
+                          onDeleteItem={handleDeleteItem}
+                          onNavigate={openTab}
+                          onToast={pushToast}
+                        />
+                      )}
+
+                      {tab === "train" && (
+                        <TrainView
+                          key={activeDraft?.started_at || "idle"}
+                          routines={data.routines}
+                          nextRoutine={nextRoutine}
+                          exercises={data.exercises}
+                          workoutSets={data.workoutSets}
+                          exerciseRecords={exerciseRecords}
+                          activeDraft={activeDraft}
+                          isEasyDay={readiness?.mode === "recover"}
+                          onStartWorkout={handleStartWorkout}
+                          onUpdateDraft={setActiveDraft}
+                          onFinishDraft={handleFinishDraft}
+                          onDiscardDraft={handleDiscardDraft}
+                          onCreateRoutine={handleCreateRoutine}
+                          onUpdateRoutine={handleUpdateRoutine}
+                          onDeleteRoutine={handleDeleteRoutine}
+                          onCreateExercise={handleCreateExercise}
+                          onOpenPlateCalc={(w) =>
+                            setPlateModal({ open: true, weight: w })
+                          }
+                        />
+                      )}
+
+                      {tab === "progress" && (
+                        <ProgressView
+                          key={section}
+                          initialTab={section || "activities"}
+                          profile={data.profile}
+                          workoutSessions={data.workoutSessions}
+                          workoutSets={data.workoutSets}
+                          activities={activities}
+                          bodyScans={data.bodyScans}
+                          signals={signals}
+                          onOpenActivityLog={openActivityLog}
+                          telemetry={data.telemetry}
+                          onOpenDetail={setDetailItem}
+                          onOpenBodyScan={openBodyScan}
+                          onDeleteBodyScan={handleDeleteBodyScan}
+                        />
+                      )}
+
+                      {tab === "goals" && (
+                        <GoalsView
+                          profile={data.profile}
+                          goals={data.goals}
+                          exercises={data.exercises}
+                          weekSummary={weekSummary}
+                          monthSummary={monthSummary}
+                          latestBodyScan={latestBodyScan}
+                          exerciseRecords={exerciseRecords}
+                          onCreateGoal={handleCreateGoal}
+                          onUpdateGoal={handleUpdateGoal}
+                          onDeleteGoal={handleDeleteGoal}
+                        />
+                      )}
+
+                      {tab === "settings" && (
+                        <SettingsView
+                          key={data.profile?.user_id}
+                          profile={data.profile}
+                          userEmail={session.user.email}
+                          bodyScans={data.bodyScans}
+                          health={health}
+                          theme={theme}
+                          canPrompt={canPrompt}
+                          lastBackupAt={lastBackupAt}
+                          onSaveWeight={handleSaveBodyScan}
+                          onDeleteWeight={handleDeleteBodyScan}
+                          onOpenBodyScan={openBodyScan}
+                          onNavigate={openTab}
+                          onUpdateProfile={handleUpdateProfile}
+                          onInstall={handleInstallPwa}
+                          onWatchChange={setWatchConnected}
+                          onSynced={handleSynced}
+                          onToggleTheme={toggleTheme}
+                          onCheckHealth={runHealthCheck}
+                          onExportJson={handleExportJson}
+                          onRestoreBackup={handleRestoreBackup}
+                          onSignOut={handleSignOut}
+                          onToast={pushToast}
+                        />
+                      )}
+                    </Suspense>
+                  </ErrorBoundary>
+                </motion.div>
+              </AnimatePresence>
+            )}
+          </main>
+        </div>
+
+        {/* Mobile Bottom Navigation, with quick log in the middle */}
+        <nav className="mobile-bottom-nav" aria-label="Bottom navigation">
+          {NAV_ITEMS.filter((n) => !n.sidebarOnly).map(
+            ({ id, label, icon: Icon }, i) => (
+              <React.Fragment key={id}>
+                {i === 2 && (
+                  <button
+                    type="button"
+                    className="mob-log"
+                    aria-label="Quick log"
+                    onClick={() => setQuickLogOpen(true)}
+                  >
+                    <Plus size={24} strokeWidth={2.6} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`mob-tab ${tab === id ? "active" : ""}`}
+                  aria-current={tab === id ? "page" : undefined}
+                  onClick={() => openTab(id)}
+                >
+                  {tab === id && (
+                    <motion.span
+                      layoutId="tab-highlight"
+                      className="mob-tab-highlight"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 34,
+                      }}
+                    />
+                  )}
+                  <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
+                  <span>{label}</span>
+                </button>
+              </React.Fragment>
+            ),
+          )}
+        </nav>
+
+        {quickLogOpen && (
+          <QuickLogDrawer
+            workoutLabel={
+              activeDraft
+                ? "Resume workout"
+                : `Start ${nextRoutine?.title || "a workout"}`
             }
+            onStartWorkout={() =>
+              activeDraft
+                ? openTab("train")
+                : handleStartWorkout(nextRoutine || null)
+            }
+            onLogActivity={openActivityLog}
+            onLogBody={openBodyScan}
+            onClose={() => setQuickLogOpen(false)}
           />
         )}
 
-        {scanModal.open && (
-          <BodyScanModal
-            open
-            initialScanType={scanModal.scanType}
-            onSave={handleSaveBodyScan}
-            onClose={() => setScanModal({ open: false, scanType: "weigh_in" })}
-          />
-        )}
+        {/* Modals */}
+        <Suspense fallback={null}>
+          {firstSteps && !isTraining && (
+            <GetStarted
+              steps={firstSteps}
+              canPrompt={canPrompt}
+              onInstall={handleInstallPwa}
+              onToast={pushToast}
+              onSynced={handleSynced}
+              onWatchChange={setWatchConnected}
+              onClose={closeFirstSteps}
+            />
+          )}
 
-        {plateModal.open && (
-          <PlateCalcSheet
-            key={plateModal.weight}
-            open
-            initialWeight={plateModal.weight}
-            onClose={() => setPlateModal({ open: false, weight: 60 })}
-          />
-        )}
-      </Suspense>
+          {detailItem && (
+            <ActivityDetailModal
+              key={detailItem.raw.id}
+              item={detailItem.raw}
+              kind={detailItem.kind}
+              activities={data.activities}
+              workoutSets={data.workoutSets}
+              customTypes={data.profile?.custom_activity_types || []}
+              onEdit={() => {
+                setDetailItem(null);
+                handleEditItem(detailItem);
+              }}
+              onDelete={() => {
+                setDetailItem(null);
+                handleDeleteItem(detailItem);
+              }}
+              onClose={() => setDetailItem(null)}
+            />
+          )}
 
-      <ConfirmModal
-        open={Boolean(confirmState)}
-        title={confirmState?.title}
-        message={confirmState?.message}
-        confirmLabel={confirmState?.confirmLabel}
-        onConfirm={confirmState?.onConfirm}
-        onCancel={() => setConfirmState(null)}
-      />
+          {activityModal.open && (
+            <ActivityLogModal
+              open
+              initialType={activityModal.type}
+              customTypes={data.profile?.custom_activity_types || []}
+              existingActivity={activityModal.existing}
+              onSave={handleSaveActivity}
+              onClose={() =>
+                setActivityModal({
+                  open: false,
+                  type: "badminton",
+                  existing: null,
+                })
+              }
+            />
+          )}
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
+          {scanModal.open && (
+            <BodyScanModal
+              open
+              initialScanType={scanModal.scanType}
+              onSave={handleSaveBodyScan}
+              onClose={() =>
+                setScanModal({ open: false, scanType: "weigh_in" })
+              }
+            />
+          )}
+
+          {plateModal.open && (
+            <PlateCalcSheet
+              key={plateModal.weight}
+              open
+              initialWeight={plateModal.weight}
+              onClose={() => setPlateModal({ open: false, weight: 60 })}
+            />
+          )}
+        </Suspense>
+
+        <ConfirmModal
+          open={Boolean(confirmState)}
+          title={confirmState?.title}
+          message={confirmState?.message}
+          confirmLabel={confirmState?.confirmLabel}
+          onConfirm={confirmState?.onConfirm}
+          onCancel={() => setConfirmState(null)}
+        />
+
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </AvatarContext.Provider>
   );
 }
 

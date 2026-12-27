@@ -559,6 +559,13 @@ export async function restoreBackup(userId, backup) {
 // Profile
 // ---------------------------------------------------------------------------
 
+export async function saveAvatar(avatar) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { error } = await supabase.auth.updateUser({ data: { avatar } });
+  if (error) throw error;
+}
+
 export async function updateUserProfile(userId, patch) {
   const supabase = getSupabase();
   const { data, error } = await supabase
