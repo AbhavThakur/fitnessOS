@@ -1431,6 +1431,28 @@ h3 {
   margin-left: auto;
 }
 
+.how-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sky);
+}
+
+.how-link.as-name {
+  min-height: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.how-link.as-name svg {
+  flex: none;
+  color: var(--sky);
+}
+
 .share-card {
   display: block;
   width: auto;

@@ -15,6 +15,7 @@ export function QuickLogDrawer({
 }) {
   const options = [
     { art: "gym", label: workoutLabel, run: onStartWorkout },
+    { art: "walking", label: "Walk", run: () => onLogActivity("walking") },
     {
       art: "badminton",
       label: "Badminton",

@@ -28,6 +28,7 @@ import { Modal } from "./Modal";
 import { addCheckedSet } from "../lib/form";
 import { MOVES } from "../lib/formMoves";
 import { FormGuide } from "./FormGuide";
+import { HowToLink } from "./HowToLink";
 
 const FormCheck = lazy(() =>
   import("./FormCheck").then((m) => ({ default: m.FormCheck })),
@@ -450,6 +451,7 @@ export function TrainView({
                       <div className="tiny muted">
                         {ex.category} • Rest {ex.default_rest_sec}s
                       </div>
+                      <HowToLink slug={ex.slug} name={ex.name} />
                     </div>
                     <div className="row" style={{ gap: 4 }}>
                       {MOVES[ex.slug] && (
@@ -724,7 +726,7 @@ export function TrainView({
                   <ul className="split-list">
                     {(rt.exercises || []).slice(0, 6).map((e, n) => (
                       <li key={`${e.slug}-${n}`}>
-                        <span>{e.name}</span>
+                        <HowToLink slug={e.slug} name={e.name} asName />
                         <span>
                           {e.default_sets} × {e.default_reps}
                         </span>
@@ -902,6 +904,7 @@ export function TrainView({
                           {ex.default_sets}×{ex.default_reps} •{" "}
                           {ex.default_rest_sec}s rest
                         </div>
+                        <HowToLink slug={ex.slug} name={ex.name} />
                       </div>
                     </div>
 

@@ -133,7 +133,15 @@ export function ConnectWatch({ onToast, onSynced, onChange }) {
     </p>
   );
 
-  if (!info) return errorBox || <p className="muted">Checking…</p>;
+  if (!info)
+    return error ? (
+      <p>
+        The watch connection is not available right now. You can log everything
+        by hand and try again later.
+      </p>
+    ) : (
+      <p className="muted">Checking…</p>
+    );
 
   if (info.connected)
     return (
@@ -195,7 +203,7 @@ export function ConnectWatch({ onToast, onSynced, onChange }) {
               <strong>{t.title}</strong>
               <span className="small muted">
                 {t.key === "fitbit" && !info.isFitbitReady
-                  ? "Not possible yet."
+                  ? "Through the Health Sync app and Intervals.icu."
                   : t.text}
               </span>
             </span>
@@ -237,13 +245,13 @@ export function ConnectWatch({ onToast, onSynced, onChange }) {
 
       {tracker === "fitbit" && !info.isFitbitReady && (
         <p>
-          fitnessOS cannot read Fitbit data yet. Until then, log your weight,
-          walks and workouts by hand. The camera and the workouts work without a
-          watch.
+          Intervals.icu cannot read Fitbit by itself, so another app passes the
+          data on. It is free for about a week, then paid. Without it, log your
+          weight, walks and workouts by hand.
         </p>
       )}
 
-      {tracker && tracker !== "fitbit" && (
+      {tracker && !(tracker === "fitbit" && info.isFitbitReady) && (
         <>
           <ol className="how-to">
             <li>
@@ -258,19 +266,33 @@ export function ConnectWatch({ onToast, onSynced, onChange }) {
               .
             </li>
             <li>
-              Open its{" "}
+              {tracker === "fitbit"
+                ? "Install Health Sync on your phone. In it, take data from Fitbit and send it to Intervals.icu."
+                : (
+                  <>
+                    Open its{" "}
+                    <a
+                      href="https://intervals.icu/settings"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      settings
+                    </a>{" "}
+                    and connect the app of your watch.
+                  </>
+                )}
+            </li>
+            <li>
+              On Intervals.icu, open{" "}
               <a
                 href="https://intervals.icu/settings"
                 target="_blank"
                 rel="noreferrer"
               >
                 settings
-              </a>{" "}
-              and connect the app of your watch.
-            </li>
-            <li>
-              Near the bottom of that page, under Developer Settings, create an
-              API key and copy it.
+              </a>
+              . Near the bottom, under Developer Settings, create an API key and
+              copy it.
             </li>
             <li>Paste the key here. Do not share it with anyone else.</li>
           </ol>

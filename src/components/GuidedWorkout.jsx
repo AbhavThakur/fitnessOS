@@ -12,6 +12,7 @@ import {
 } from "../lib/guide";
 import { useFormCamera, useWakeLock } from "../lib/useFormCamera";
 import { FormGuide } from "./FormGuide";
+import { HowToLink } from "./HowToLink";
 import {
   FormLive,
   SetFields,
@@ -111,6 +112,7 @@ function StepSetup({ step, usesCamera, notice, error, onGo, onNoCamera }) {
       )}
       <div className="card-stack">
         <p className="form-lead">{setLabel(step)}</p>
+        <HowToLink slug={exercise.slug} name={exercise.name} />
         {!usesCamera && (
           <strong className="form-total">
             {amountOf(exercise, step.reps)}
