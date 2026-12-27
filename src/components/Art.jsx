@@ -142,7 +142,7 @@ const DRAWINGS = {
         strokeLinejoin="round"
       />
       <path
-        d="M2 31Q8 25 14 31T26 31T38 31T48 29M2 40Q8 34 14 40T26 40T38 40T48 38"
+        d="M3 31Q8.250 25 13.500 31T24 31T34.500 31T45 31M3 40Q8.250 34 13.500 40T24 40T34.500 40T45 40"
         fill="none"
         stroke={LINE}
         strokeWidth="3.500"
@@ -160,10 +160,17 @@ const DRAWINGS = {
         strokeWidth="4.200"
         strokeLinecap="round"
       />
-      <path d="M17 34L7 38Q16 43 24 40Q32 43 41 38L31 34Z" fill={LINE} />
+      <path
+        d="M20 34L9 38L27 42M28 34L39 38L21 42"
+        fill="none"
+        stroke={LINE}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </>
   ),
-  other: <path d="M28 3L9 27H21L18 45L39 19H26Z" fill={SUN} />,
+  other: <path d="M28 3L9 27H21L18 45L39 19H26Z" fill={LINE} />,
   protein: (
     <>
       <path
@@ -228,7 +235,7 @@ const DRAWINGS = {
       />
       <rect x="27" y="3" width="14" height="12" rx="4.5" fill={SUN} />
       <path
-        d="M15 28Q23 22 32 30M32 8V13M36 8V13"
+        d="M39.5 7H34M39.5 11H34M26 27Q31 26 33 31"
         fill="none"
         stroke={INK}
         strokeWidth="2.2"
