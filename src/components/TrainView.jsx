@@ -33,6 +33,10 @@ import { HowToLink } from "./HowToLink";
 const FormCheck = lazy(() =>
   import("./FormCheck").then((m) => ({ default: m.FormCheck })),
 );
+// Brings the 3D library with it
+const ExerciseGuide = lazy(() =>
+  import("./ExerciseGuide").then((m) => ({ default: m.ExerciseGuide })),
+);
 const CHOOSE = "choose";
 const GuidedWorkout = lazy(() =>
   import("./GuidedWorkout").then((m) => ({ default: m.GuidedWorkout })),
@@ -286,6 +290,7 @@ export function TrainView({
               label: `Live (${formatTimerClock(elapsedSec)})`,
             },
             { key: "splits", label: "Splits" },
+            { key: "guide", label: "3D guide" },
             { key: "progress", label: "Best lifts" },
           ].filter(Boolean)}
           value={effectiveSubTab}
@@ -328,6 +333,12 @@ export function TrainView({
             onSave={handleFinish}
             onClose={() => setIsGuided(false)}
           />
+        </Suspense>
+      )}
+
+      {effectiveSubTab === "guide" && (
+        <Suspense fallback={<p className="muted">Loading the 3D guide…</p>}>
+          <ExerciseGuide exercises={exercises} onCheck={setFormSlug} />
         </Suspense>
       )}
 

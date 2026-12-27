@@ -63,6 +63,7 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/privacy\.html/],
         runtimeCaching: [
           {
             // About 20 MB, so it is kept only after the squat check is first used

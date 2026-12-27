@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { isPasswordReturn } from "../src/lib/passwordReturn.js";
 import { DEFAULT_EXERCISES, withNewExercises } from "../src/data/defaults.js";
 import { DEMOS } from "../src/lib/demos.js";
+import { FORM_TIPS } from "../src/lib/formTips.js";
 
 test("isPasswordReturn: only for the reset email's address", () => {
   assert.equal(
@@ -25,6 +26,19 @@ test("withNewExercises: older accounts get what was added since", () => {
   assert.equal(all[0].name, "My bench");
   assert.ok(all.some((e) => e.slug === "chair_stand"));
   assert.deepEqual(withNewExercises([]), []);
+});
+
+test("every mistake a 3D figure can show has a plain fix", () => {
+  const catalog = JSON.parse(
+    fs.readFileSync(
+      new URL("../src/lib/demo3d/catalog.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const missing = catalog
+    .flatMap((e) => e.mistakes.map((m) => m.label))
+    .filter((label) => !FORM_TIPS[label]);
+  assert.deepEqual(missing, []);
 });
 
 test("every exercise has its 3D files, for a woman and a man", () => {

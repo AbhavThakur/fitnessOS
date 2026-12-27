@@ -54,7 +54,13 @@ Until these steps are done, the app shows Fitbit as "Not possible yet".
 
 ## 3D exercise demos
 
-The player in `src/lib/demo3d/` and the files in `public/demo3d/` come from [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the exercises listed in `src/lib/demos.js` are copied. To add one, copy its two clips from that project's `data/clips/`, any new rig or equipment they name, and its entry in `catalog.json`.
+Workouts → 3D guide shows each exercise with correct and wrong form. The "How to" button on an exercise opens the same view.
+
+The player in `src/lib/demo3d/` and the files in `public/demo3d/` come from [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the exercises listed in `src/lib/demos.js` are copied. To add one, copy its two clips from that project's `data/clips/`, any new rig or equipment they name, and its entry in `catalog.json`. Add a fix for any new mistake in `src/lib/formTips.js`.
+
+## Deleting an account and privacy
+
+Settings → Account → Delete my account needs the function `delete-account`: deploy both files, `index.ts` and `core.ts`, and keep the legacy JWT check off. It removes only the account that is signed in. The privacy page is `public/privacy.html`; change its "Questions" line if people should write to a set address.
 
 ## Password reset
 

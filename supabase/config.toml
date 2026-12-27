@@ -8,6 +8,9 @@ verify_jwt = false
 [functions.fitbit-sync]
 verify_jwt = false
 
+[functions.delete-account]
+verify_jwt = false
+
 [functions.watch-telemetry-ingest]
 verify_jwt = false
 

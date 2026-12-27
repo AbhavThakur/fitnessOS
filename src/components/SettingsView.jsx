@@ -22,6 +22,7 @@ import {
 import { Athlete } from "./Athlete";
 import { AvatarSheet } from "./AvatarSheet";
 import { ConnectWatch } from "./ConnectWatch";
+import { DeleteAccount } from "./DeleteAccount";
 import { InstallApp } from "./InstallApp";
 import { PageBanner } from "./PageBanner";
 
@@ -452,6 +453,7 @@ export function SettingsView({
   onExportJson,
   onRestoreBackup,
   onSignOut,
+  onDeleteAccount,
   onToast,
   onSaveAvatar,
   onShowSetup,
@@ -560,6 +562,12 @@ export function SettingsView({
                 <LogOut size={16} /> Sign out
               </button>
             </div>
+            <p className="small">
+              <a href="/privacy.html" target="_blank" rel="noopener">
+                What is stored and who can see it
+              </a>
+            </p>
+            <DeleteAccount onBackup={onExportJson} onDelete={onDeleteAccount} />
           </section>
 
           <DirectWatchLink onToast={onToast} />

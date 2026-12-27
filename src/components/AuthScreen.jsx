@@ -304,7 +304,10 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
 
             <p className="tiny muted" style={{ textAlign: "center" }}>
               Your data is kept apart from everyone else&apos;s. After your
-              first sign-in, a short setup creates your workouts and goals.
+              first sign-in, a short setup creates your workouts and goals.{" "}
+              <a href="/privacy.html" target="_blank" rel="noopener">
+                Privacy
+              </a>
             </p>
           </>
         )}

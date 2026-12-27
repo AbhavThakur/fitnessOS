@@ -1014,6 +1014,9 @@ async function invokeAuthedFunction(functionName, body) {
   return data;
 }
 
+export const deleteAccount = () =>
+  invokeAuthedFunction("delete-account", { confirm: "DELETE" });
+
 export function intervalsStatus() {
   return invokeAuthedFunction("intervals-sync", { action: "status" });
 }

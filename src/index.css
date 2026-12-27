@@ -1447,12 +1447,26 @@ h3 {
   cursor: pointer;
 }
 
+.demo-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .demo-stage {
   position: relative;
   flex: none;
-  height: min(48dvh, 440px);
+  height: min(46dvh, 440px);
   border-radius: var(--radius-lg);
   background: linear-gradient(#5b8fd0, #2f4a86 78%, #155844 78%);
+}
+
+.demo-stage[data-tone="wrong"] {
+  box-shadow: 0 0 0 4px var(--danger);
+}
+
+.demo-stage[data-tone="right"] {
+  box-shadow: 0 0 0 4px var(--accent);
 }
 
 .demo-stage canvas {
@@ -1461,12 +1475,210 @@ h3 {
   height: 100%;
 }
 
-.demo-stage p {
+.demo-body {
   position: absolute;
-  inset: auto 16px 16px;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: rgb(10 18 44 / 0.55);
+}
+
+.demo-body button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+}
+
+.demo-body button[aria-pressed="true"] {
+  background: #fff;
+  color: #14213d;
+}
+
+.demo-note {
+  position: absolute;
+  inset: auto 10px 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: rgb(10 18 44 / 0.82);
   text-align: center;
   font-weight: 700;
   color: #fff;
+}
+
+.demo-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+}
+
+.demo-verdict svg {
+  flex: none;
+}
+
+.demo-verdict.wrong {
+  background: #ffb0aa;
+  color: #3a0b08;
+}
+
+.demo-verdict.right {
+  background: #a6f0c9;
+  color: #0d2b1d;
+}
+
+.demo-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-controls input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--action);
+}
+
+.demo-controls .select {
+  width: auto;
+}
+
+.demo-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.demo-form button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.demo-form .right[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.demo-form .wrong[aria-pressed="true"] {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.demo-mistakes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.demo-mistakes button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.demo-mistakes button[aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+.demo-mistakes svg {
+  flex: none;
+  vertical-align: -2px;
+}
+
+.demo-mistakes strong svg {
+  color: var(--danger);
+}
+
+.demo-mistakes span svg {
+  color: var(--accent);
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.guide-view {
+  scroll-margin-top: 80px;
+}
+
+.guide-list ul {
+  list-style: none;
+}
+
+.guide-list li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.guide-list li button[aria-current="true"] {
+  border-radius: var(--radius-sm);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.guide-list li button[aria-current="true"] .muted {
+  color: inherit;
+}
+
+@media (min-width: 981px) {
+  .guide {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+
+  .guide-list {
+    position: sticky;
+    top: 16px;
+  }
+
+  .guide-list ul {
+    max-height: 60dvh;
+    overflow-y: auto;
+  }
 }
 
 .how-link.as-name {

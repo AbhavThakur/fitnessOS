@@ -52,6 +52,7 @@ import {
   saveAvatar,
   watchStatus,
   watchSync,
+  deleteAccount,
 } from "./lib/supabase";
 import {
   getCurrentWeekRange,
@@ -1154,16 +1155,24 @@ export function App() {
     }
   };
 
-  const handleSignOut = async () => {
+  const leaveAccount = async (scope, message) => {
     const supabase = getSupabase();
-    await supabase?.auth.signOut();
+    await supabase?.auth.signOut({ scope });
     setActiveDraft(null);
     setData(EMPTY_STATE);
     setSession(null);
     setWatchConnected(null);
     setFirstSteps(null);
     await clearLocalAccount();
-    pushToast("Signed out.", "info");
+    pushToast(message, "info");
+  };
+
+  const handleSignOut = () => leaveAccount("global", "Signed out.");
+
+  const handleDeleteAccount = async () => {
+    await deleteAccount();
+    // The account is gone, so only this device's sign-in is left to clear
+    await leaveAccount("local", "Your account and data were deleted.");
   };
 
   // ── Render Gates ───────────────────────────────────────────────────────
@@ -1437,6 +1446,7 @@ export function App() {
                           onExportJson={handleExportJson}
                           onRestoreBackup={handleRestoreBackup}
                           onSignOut={handleSignOut}
+                          onDeleteAccount={handleDeleteAccount}
                           onToast={pushToast}
                           onSaveAvatar={handleSaveAvatar}
                           onShowSetup={() =>
