@@ -90,7 +90,7 @@ export function OnboardingWizard({ user, onComplete }) {
                   height: 7,
                   borderRadius: 99,
                   background:
-                    step >= i ? "var(--accent)" : "rgba(255,255,255,0.14)",
+                    step >= i ? "var(--accent)" : "var(--border-strong)",
                   transition: "all 0.2s ease",
                 }}
               />
@@ -257,7 +257,7 @@ export function OnboardingWizard({ user, onComplete }) {
                         background:
                           splitStyle === key
                             ? "var(--accent-soft)"
-                            : "rgba(255,255,255,0.025)",
+                            : "rgb(var(--tint) / 0.025)",
                       }}
                       onClick={() => setSplitStyle(key)}
                     >

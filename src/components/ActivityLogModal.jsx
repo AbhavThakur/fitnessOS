@@ -148,6 +148,7 @@ export function ActivityLogModal({
       label={existingActivity ? "Edit activity" : "Log activity"}
       onClose={onClose}
       keepOnBackdrop
+      className="stack drawer"
     >
       <div className="row-between">
         <div>
@@ -209,7 +210,7 @@ export function ActivityLogModal({
           resolvedType === "trekking" ||
           resolvedType === "running" ||
           resolvedType === "cycling") && (
-          <div className="card card-tight" style={{ background: "#0c0f16" }}>
+          <div className="card card-tight card-inset">
             <div className="row-between" style={{ flexWrap: "wrap" }}>
               <div>
                 <div className="small" style={{ fontWeight: 600 }}>
@@ -247,8 +248,7 @@ export function ActivityLogModal({
                 style={{
                   marginTop: 10,
                   borderRadius: 10,
-                  background: "rgba(20,184,166,0.06)",
-                  border: "1px solid rgba(20,184,166,0.25)",
+                  background: "var(--teal-soft)",
                   padding: 8,
                 }}
               >
@@ -259,7 +259,7 @@ export function ActivityLogModal({
                   <polyline
                     points={svgPoints}
                     fill="none"
-                    stroke="#14b8a6"
+                    stroke="var(--teal)"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -409,7 +409,7 @@ export function ActivityLogModal({
         </div>
 
         {resolvedType === "badminton" && (
-          <div className="card card-tight" style={{ background: "#0c0f16" }}>
+          <div className="card card-tight card-inset">
             <div className="eyebrow" style={{ marginBottom: 8 }}>
               Optional Match Details
             </div>

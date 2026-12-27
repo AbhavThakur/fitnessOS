@@ -102,7 +102,7 @@ export function PlateCalcSheet({ open, initialWeight = 60, onClose }) {
         ))}
       </div>
 
-      <div className="card card-tight" style={{ background: "#0c0f16" }}>
+      <div className="card card-tight card-inset">
         <div className="row-between" style={{ marginBottom: 12 }}>
           <span className="eyebrow">Load per side</span>
           <span

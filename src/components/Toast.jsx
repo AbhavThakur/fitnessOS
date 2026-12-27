@@ -9,10 +9,14 @@ export function ToastStack({ toasts, onDismiss }) {
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.type || "info"}`}>
           <div className="row" style={{ gap: 8, minWidth: 0 }}>
-            {t.type === "success" && <CheckCircle2 size={16} color="#22c55e" />}
-            {t.type === "error" && <AlertCircle size={16} color="#f87171" />}
+            {t.type === "success" && (
+              <CheckCircle2 size={16} color="var(--accent)" />
+            )}
+            {t.type === "error" && (
+              <AlertCircle size={16} color="var(--danger)" />
+            )}
             {(!t.type || t.type === "info") && (
-              <Info size={16} color="#f5b82e" />
+              <Info size={16} color="var(--sky)" />
             )}
             <span style={{ lineHeight: 1.35 }}>{t.message}</span>
           </div>

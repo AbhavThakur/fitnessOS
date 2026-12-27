@@ -12,6 +12,7 @@ import {
   X,
   TrendingUp,
 } from "lucide-react";
+import { Segmented } from "./Segmented";
 import { EXERCISE_CATEGORIES } from "../data/defaults";
 import {
   suggestNextTarget,
@@ -212,7 +213,7 @@ export function TrainView({
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div>
           <div className="eyebrow">Your gym plan</div>
-          <h1 style={{ marginTop: 2 }}>Train</h1>
+          <h1 style={{ marginTop: 2 }}>Workouts</h1>
         </div>
         <button
           type="button"
@@ -223,31 +224,19 @@ export function TrainView({
         </button>
       </div>
 
-      <div className="segmented">
-        {activeDraft && (
-          <button
-            type="button"
-            className={effectiveSubTab === "live" ? "active" : ""}
-            onClick={() => setSubTab("live")}
-          >
-            Live ({formatTimerClock(elapsedSec)})
-          </button>
-        )}
-        <button
-          type="button"
-          className={effectiveSubTab === "splits" ? "active" : ""}
-          onClick={() => setSubTab("splits")}
-        >
-          Splits
-        </button>
-        <button
-          type="button"
-          className={effectiveSubTab === "progress" ? "active" : ""}
-          onClick={() => setSubTab("progress")}
-        >
-          1RM &amp; Lifts
-        </button>
-      </div>
+      <Segmented
+        label="Workout section"
+        options={[
+          activeDraft && {
+            key: "live",
+            label: `Live (${formatTimerClock(elapsedSec)})`,
+          },
+          { key: "splits", label: "Splits" },
+          { key: "progress", label: "Best lifts" },
+        ].filter(Boolean)}
+        value={effectiveSubTab}
+        onChange={setSubTab}
+      />
 
       {/* ── LIVE WORKOUT LOGGER ─────────────────────────────────────────── */}
       {effectiveSubTab === "live" && activeDraft && (
@@ -360,9 +349,9 @@ export function TrainView({
                     <div
                       className="tiny"
                       style={{
-                        color: "#4ade80",
-                        background: "rgba(34,197,94,0.08)",
-                        border: "1px solid rgba(34,197,94,0.2)",
+                        color: "var(--accent)",
+                        background: "var(--accent-soft)",
+                        border: "1px solid var(--accent-border)",
                         borderRadius: 8,
                         padding: "6px 10px",
                       }}
@@ -623,7 +612,7 @@ export function TrainView({
 
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-secondary btn-sm"
                   onClick={() => onStartWorkout(rt)}
                 >
                   <Play size={14} fill="currentColor" /> Start {rt.title}
@@ -868,7 +857,7 @@ export function TrainView({
                 value: p.est1RM,
               }))}
               unit=" kg"
-              color="#ffb82e"
+              color="var(--accent)"
               emptyText="Log at least 1 working set of this exercise to start its progression curve."
             />
             <p className="tiny muted" style={{ marginTop: 8 }}>

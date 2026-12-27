@@ -14,9 +14,9 @@ import { HeartRateChart } from "./Charts";
 import { Modal } from "./Modal";
 
 const EFFORT_COLORS = {
-  Easy: "#38bdf8",
-  Moderate: "#ffb82e",
-  Hard: "#fb7185",
+  Easy: "var(--sky)",
+  Moderate: "var(--amber)",
+  Hard: "var(--danger)",
 };
 
 function groupSets(sets) {
@@ -101,7 +101,7 @@ export function ActivityDetailModal({
     <Modal
       label={item.title}
       onClose={onClose}
-      className="detail-panel stack"
+      className="stack drawer"
       style={{ "--sport": meta.color }}
     >
       <div className="row-between">
@@ -215,7 +215,7 @@ export function ActivityDetailModal({
             <polyline
               points={svgRoute}
               fill="none"
-              stroke="#14b8a6"
+              stroke="var(--teal)"
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"

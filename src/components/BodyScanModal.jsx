@@ -60,7 +60,12 @@ export function BodyScanModal({
   };
 
   return (
-    <Modal label="Log body check-in" onClose={onClose} keepOnBackdrop>
+    <Modal
+      label="Log body check-in"
+      onClose={onClose}
+      keepOnBackdrop
+      className="stack drawer"
+    >
       <div className="row-between">
         <div>
           <h3>Log Body Check-in</h3>

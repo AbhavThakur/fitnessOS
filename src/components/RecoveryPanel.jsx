@@ -62,7 +62,7 @@ export function RecoveryPanel({ signals, telemetry }) {
                     : p.value,
               }))}
               unit={s.key === "sleep" ? "h" : ""}
-              color="#38bdf8"
+              color="var(--sky)"
             />
           )}
         </div>

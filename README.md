@@ -4,8 +4,8 @@ A single-user, phone-first Progressive Web App (Android & iOS) built for real-li
 
 ## Key Features
 
-- **Today:** Real calendar-week (Mon–Sun) & monthly goal rings, smart next-workout rotation, unified 7-day activity strip (no punishing daily streaks), BodyAnalyse recomp snapshot, and live DB connection indicator.
-- **Train:** 2-tap live gym logger with previous-session prefill, progressive-overload hints, warmup/working set toggle, background-safe rest timer, `localStorage` draft recovery, inline barbell plate calculator, customizable splits, and Epley 1RM progression charts.
+- **Overview:** Readiness score out of 100 worked out from sleep, resting pulse, heart variability and training, with a daily suggestion, target rings, 7/30/90-day trends, weeks on target, week and month recaps, and a quick log drawer. Dark and light themes.
+- **Workouts:** 2-tap live gym logger with previous-session prefill, progressive-overload hints, warmup/working set toggle, background-safe rest timer, `localStorage` draft recovery, inline barbell plate calculator, customizable splits, and Epley 1RM progression charts.
 - **Progress:** Unified multi-sport log (Gym, Badminton, Trekking, Running, and custom activity types), client-side `.GPX` route & elevation importer, Body Composition trends + segmental breakdown, and 8-week consistency analytics.
 - **Goals & Settings:** Full CRUD custom goals engine (weekly/monthly frequency, distance, elevation, body-comp higher/lower targets, lift 1RM targets), Supabase Email/Password Auth, JSON backup export, and Android/iOS PWA install support.
 

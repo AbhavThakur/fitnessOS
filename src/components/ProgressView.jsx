@@ -16,6 +16,14 @@ import { ActivityCalendar } from "./ActivityCalendar";
 import { SessionRow } from "./SessionRow";
 import { BodySilhouette } from "./BodySilhouette";
 import { RecoveryPanel } from "./RecoveryPanel";
+import { Segmented } from "./Segmented";
+
+const SECTIONS = [
+  { key: "activities", label: "Activities" },
+  { key: "recovery", label: "Recovery" },
+  { key: "body", label: "Body" },
+  { key: "analytics", label: "Analytics" },
+];
 
 export function ProgressView({
   initialTab,
@@ -93,14 +101,14 @@ export function ProgressView({
   );
   const segmentalScan = scansAsc.findLast((s) => s.segmental);
   const metricMeta = {
-    weight_kg: { label: "Weight", unit: "kg", color: "#f5b82e" },
-    body_fat_pct: { label: "Body Fat %", unit: "%", color: "#38bdf8" },
+    weight_kg: { label: "Weight", unit: "kg", color: "var(--amber)" },
+    body_fat_pct: { label: "Body Fat %", unit: "%", color: "var(--sky)" },
     skeletal_muscle_kg: {
       label: "Skeletal Muscle",
       unit: "kg",
-      color: "#22c55e",
+      color: "var(--accent)",
     },
-    visceral_fat: { label: "Visceral Fat", unit: "", color: "#f87171" },
+    visceral_fat: { label: "Visceral Fat", unit: "", color: "var(--danger)" },
   }[scanMetric];
 
   const scanPoints = scansAsc
@@ -158,7 +166,7 @@ export function ProgressView({
           </button>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-secondary btn-sm"
             onClick={() => onOpenActivityLog("trekking")}
           >
             <Plus size={14} /> Log Activity
@@ -166,36 +174,12 @@ export function ProgressView({
         </div>
       </div>
 
-      <div className="segmented">
-        <button
-          type="button"
-          className={subTab === "activities" ? "active" : ""}
-          onClick={() => setSubTab("activities")}
-        >
-          Activities
-        </button>
-        <button
-          type="button"
-          className={subTab === "recovery" ? "active" : ""}
-          onClick={() => setSubTab("recovery")}
-        >
-          Recovery
-        </button>
-        <button
-          type="button"
-          className={subTab === "body" ? "active" : ""}
-          onClick={() => setSubTab("body")}
-        >
-          Body
-        </button>
-        <button
-          type="button"
-          className={subTab === "analytics" ? "active" : ""}
-          onClick={() => setSubTab("analytics")}
-        >
-          Analytics
-        </button>
-      </div>
+      <Segmented
+        label="Progress section"
+        options={SECTIONS}
+        value={subTab}
+        onChange={setSubTab}
+      />
 
       {/* ── ACTIVITIES ──────────────────────────────────────────────────── */}
       {subTab === "activities" && (
@@ -454,13 +438,13 @@ export function ProgressView({
               <div>
                 <h3>Your last 8 weeks</h3>
                 <div className="tiny muted">
-                  Emerald = hit weekly goal • walks and very short rides
+                  Green = hit weekly goal • walks and very short rides
                   don&apos;t count
                 </div>
               </div>
               {consistency.scorePct != null && (
                 <span
-                  className={`badge mono ${consistency.scorePct >= 70 ? "badge-success" : consistency.scorePct >= 35 ? "badge-accent" : ""}`}
+                  className={`badge mono ${consistency.scorePct >= 70 ? "badge-success" : consistency.scorePct >= 35 ? "badge-amber" : ""}`}
                 >
                   {consistency.scorePct}% hit rate
                 </span>

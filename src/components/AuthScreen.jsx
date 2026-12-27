@@ -253,17 +253,7 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
               </div>
 
               {error && <div className="banner error">{error}</div>}
-              {notice && (
-                <div
-                  className="banner"
-                  style={{
-                    borderColor: "rgba(34,197,94,0.35)",
-                    color: "#86efac",
-                  }}
-                >
-                  {notice}
-                </div>
-              )}
+              {notice && <div className="banner success">{notice}</div>}
 
               <button
                 type="submit"

@@ -99,10 +99,10 @@ export function getActivityMeta(activityType, customTypes = []) {
 }
 
 export const SIGNAL_COLORS = {
-  good: "#4ade80",
-  ok: "#e2e8f0",
-  watch: "#fbbf24",
-  learning: "#94a3b8",
+  good: "var(--accent)",
+  ok: "var(--sky)",
+  watch: "var(--amber)",
+  learning: "var(--text-muted)",
 };
 
 export const EXERCISE_CATEGORIES = [

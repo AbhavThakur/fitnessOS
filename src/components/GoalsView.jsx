@@ -17,6 +17,7 @@ import {
   Upload,
   ChevronDown,
 } from "lucide-react";
+import { Segmented } from "./Segmented";
 import { BUILT_IN_ACTIVITY_TYPES } from "../data/defaults";
 import { evaluateGoal } from "../lib/metrics";
 import {
@@ -239,7 +240,7 @@ export function GoalsView({
         {subTab === "goals" && (
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-secondary btn-sm"
             onClick={() => {
               setEditingGoal(null);
               setGoalModalOpen(true);
@@ -250,22 +251,15 @@ export function GoalsView({
         )}
       </div>
 
-      <div className="segmented">
-        <button
-          type="button"
-          className={subTab === "goals" ? "active" : ""}
-          onClick={() => setSubTab("goals")}
-        >
-          Goals ({goals.length})
-        </button>
-        <button
-          type="button"
-          className={subTab === "settings" ? "active" : ""}
-          onClick={() => setSubTab("settings")}
-        >
-          Settings &amp; Sync
-        </button>
-      </div>
+      <Segmented
+        label="Goals or settings"
+        options={[
+          { key: "goals", label: `Goals (${goals.length})` },
+          { key: "settings", label: "Settings & sync" },
+        ]}
+        value={subTab}
+        onChange={setSubTab}
+      />
 
       {/* ── CUSTOM GOALS ENGINE ─────────────────────────────────────────── */}
       {subTab === "goals" && (
@@ -308,7 +302,7 @@ export function GoalsView({
                       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700 }}>{g.title}</span>
                         <span
-                          className={`badge ${ev.met ? "badge-success" : paused ? "" : "badge-accent"}`}
+                          className={`badge ${ev.met ? "badge-success" : ""}`}
                         >
                           {paused
                             ? "Paused"
@@ -373,11 +367,7 @@ export function GoalsView({
                       className="progress-fill"
                       style={{
                         width: `${ev.pct}%`,
-                        background: ev.met
-                          ? "var(--success)"
-                          : g.category === "body_comp"
-                            ? "var(--sky)"
-                            : "var(--accent)",
+                        background: ev.met ? "var(--accent)" : "var(--sky)",
                       }}
                     />
                   </div>
@@ -489,7 +479,7 @@ export function GoalsView({
           <div className="card stack-sm">
             <div className="row-between" style={{ flexWrap: "wrap" }}>
               <div className="row" style={{ gap: 8 }}>
-                <Link2 size={18} color="#22c55e" />
+                <Link2 size={18} color="var(--accent)" />
                 <h3>Watch data (Zepp through Intervals.icu)</h3>
               </div>
               {icuInfo?.connected && (
@@ -863,7 +853,7 @@ function GoalEditorModal({ initial, exercises, customTypes, onSave, onClose }) {
       label={initial ? "Edit goal" : "Create goal"}
       onClose={onClose}
       keepOnBackdrop
-      className="stack-sm"
+      className="stack-sm drawer"
     >
       <div className="row-between">
         <h3>{initial ? "Edit Goal" : "Create Custom Goal"}</h3>
