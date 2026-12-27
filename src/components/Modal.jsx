@@ -26,6 +26,9 @@ export function Modal({
     document.documentElement.classList.add("modal-open");
 
     const onKeyDown = (e) => {
+      // Only the dialog on top answers the keyboard
+      const open = document.querySelectorAll(".modal-panel");
+      if (open[open.length - 1] !== panelRef.current) return;
       if (e.key === "Escape") {
         e.preventDefault();
         close();
@@ -48,7 +51,8 @@ export function Modal({
     return () => {
       watcher?.destroy();
       document.removeEventListener("keydown", onKeyDown);
-      document.documentElement.classList.remove("modal-open");
+      if (!document.querySelector(".modal-panel"))
+        document.documentElement.classList.remove("modal-open");
       opener?.focus?.({ preventScroll: true });
     };
   }, []);

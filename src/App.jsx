@@ -87,6 +87,9 @@ import { Overview } from "./components/Overview";
 import { isInstalled, startSteps, thisDevice } from "./lib/install";
 import { catchGoogleReturn } from "./lib/googleReturn";
 import { AvatarContext, readAvatar } from "./lib/avatar";
+import { isPasswordReturn } from "./lib/passwordReturn";
+import { withNewExercises } from "./data/defaults";
+import { NewPasswordSheet } from "./components/NewPasswordSheet";
 import { TopBar } from "./components/TopBar";
 import { QuickLogDrawer } from "./components/QuickLogDrawer";
 import { ScreenSkeleton } from "./components/Skeleton";
@@ -149,6 +152,8 @@ const AUTO_SYNC_MS = 5 * 60000;
 const LAST_BACKUP_KEY = "fitnessos_last_backup";
 const startedKey = (userId) => `fitnessos_started_${userId}`;
 const isBackFromGoogle = catchGoogleReturn();
+// Read before the sign-in library clears the address
+const isBackForPassword = isPasswordReturn(window.location);
 
 const isOfflineError = (err) =>
   !navigator.onLine ||
@@ -437,6 +442,15 @@ export function App() {
   // null until the server has answered
   const [watchConnected, setWatchConnected] = useState(null);
   const [firstSteps, setFirstSteps] = useState(null);
+  const [needsPassword, setNeedsPassword] = useState(isBackForPassword);
+  const closeNewPassword = () => {
+    window.history.replaceState(null, "", window.location.pathname);
+    setNeedsPassword(false);
+  };
+  const exercises = useMemo(
+    () => withNewExercises(data.exercises),
+    [data.exercises],
+  );
   const syncBusyRef = useRef(false);
   const lastCheckRef = useRef(0);
 
@@ -1348,7 +1362,7 @@ export function App() {
                           key={activeDraft?.started_at || "idle"}
                           routines={data.routines}
                           nextRoutine={nextRoutine}
-                          exercises={data.exercises}
+                          exercises={exercises}
                           workoutSets={data.workoutSets}
                           exerciseRecords={exerciseRecords}
                           activeDraft={activeDraft}
@@ -1389,7 +1403,7 @@ export function App() {
                         <GoalsView
                           profile={data.profile}
                           goals={data.goals}
-                          exercises={data.exercises}
+                          exercises={exercises}
                           weekSummary={weekSummary}
                           monthSummary={monthSummary}
                           latestBodyScan={latestBodyScan}
@@ -1424,6 +1438,10 @@ export function App() {
                           onRestoreBackup={handleRestoreBackup}
                           onSignOut={handleSignOut}
                           onToast={pushToast}
+                          onSaveAvatar={handleSaveAvatar}
+                          onShowSetup={() =>
+                            setFirstSteps(["install", "connect"])
+                          }
                         />
                       )}
                     </Suspense>
@@ -1498,6 +1516,7 @@ export function App() {
             <GetStarted
               steps={firstSteps}
               canPrompt={canPrompt}
+              isWatchConnected={Boolean(watchConnected)}
               onInstall={handleInstallPwa}
               onToast={pushToast}
               onSynced={handleSynced}
@@ -1572,6 +1591,10 @@ export function App() {
           onConfirm={confirmState?.onConfirm}
           onCancel={() => setConfirmState(null)}
         />
+
+        {needsPassword && (
+          <NewPasswordSheet onToast={pushToast} onClose={closeNewPassword} />
+        )}
 
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>

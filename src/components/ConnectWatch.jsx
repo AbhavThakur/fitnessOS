@@ -266,21 +266,21 @@ export function ConnectWatch({ onToast, onSynced, onChange }) {
               .
             </li>
             <li>
-              {tracker === "fitbit"
-                ? "Install Health Sync on your phone. In it, take data from Fitbit and send it to Intervals.icu."
-                : (
-                  <>
-                    Open its{" "}
-                    <a
-                      href="https://intervals.icu/settings"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      settings
-                    </a>{" "}
-                    and connect the app of your watch.
-                  </>
-                )}
+              {tracker === "fitbit" ? (
+                "Install Health Sync on your phone. In it, take data from Fitbit and send it to Intervals.icu."
+              ) : (
+                <>
+                  Open its{" "}
+                  <a
+                    href="https://intervals.icu/settings"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    settings
+                  </a>{" "}
+                  and connect the app of your watch.
+                </>
+              )}
             </li>
             <li>
               On Intervals.icu, open{" "}

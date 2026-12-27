@@ -480,6 +480,17 @@ export const DEFAULT_EXERCISES = [
   },
 ];
 
+/** Accounts made earlier also get the exercises added since. */
+export const withNewExercises = (mine) =>
+  mine.length === 0
+    ? mine
+    : [
+        ...mine,
+        ...DEFAULT_EXERCISES.filter(
+          (d) => !mine.some((e) => e.slug === d.slug),
+        ),
+      ];
+
 function exConfig(slug, sets, reps, restSec, targetWeight = 0) {
   const base = DEFAULT_EXERCISES.find((e) => e.slug === slug);
   return {

@@ -1,6 +1,4 @@
-/** 3D demos of the MIT-licensed TalktoFit project, opened on its own site. */
-
-const SITE = "https://cihataykas.github.io/talktofit-3d-exercises/";
+/** Which TalktoFit 3D demo shows each exercise; the files are in public/demo3d. */
 
 export const DEMOS = {
   bench_press: "barbell-bench-press",
@@ -41,6 +39,3 @@ export const DEMOS = {
   glute_bridge: "glute-bridge",
   db_standing_press: "standing-dumbbell-overhead-press",
 };
-
-export const demoUrl = (slug, isWoman) =>
-  DEMOS[slug] ? `${SITE}#${DEMOS[slug]}/${isWoman ? "female" : "male"}` : null;

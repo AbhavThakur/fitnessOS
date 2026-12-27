@@ -19,6 +19,8 @@ import {
   listWatchTokens,
   revokeWatchToken,
 } from "../lib/supabase";
+import { Athlete } from "./Athlete";
+import { AvatarSheet } from "./AvatarSheet";
 import { ConnectWatch } from "./ConnectWatch";
 import { InstallApp } from "./InstallApp";
 import { PageBanner } from "./PageBanner";
@@ -451,7 +453,10 @@ export function SettingsView({
   onRestoreBackup,
   onSignOut,
   onToast,
+  onSaveAvatar,
+  onShowSetup,
 }) {
+  const [isCustomising, setIsCustomising] = useState(false);
   return (
     <div className="stack">
       <PageBanner
@@ -459,6 +464,13 @@ export function SettingsView({
         title="Settings"
         text="Your details, your watch and your data."
       />
+
+      {isCustomising && (
+        <AvatarSheet
+          onSave={onSaveAvatar}
+          onClose={() => setIsCustomising(false)}
+        />
+      )}
 
       <div className="two-up settings">
         <div className="stack">
@@ -495,6 +507,29 @@ export function SettingsView({
         </div>
 
         <div className="stack">
+          <section className="card card-stack">
+            <h2>Your look</h2>
+            <div className="avatar-preview">
+              <Athlete place="stand" muscles={[]} />
+            </div>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsCustomising(true)}
+              >
+                Change look
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={onShowSetup}
+              >
+                Show the setup steps again
+              </button>
+            </div>
+          </section>
+
           <AboutCard profile={profile} onSave={onUpdateProfile} />
 
           <BackupCard

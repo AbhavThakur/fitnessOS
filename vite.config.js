@@ -74,6 +74,15 @@ export default defineConfig({
             },
           },
           {
+            // Each 3D demo is kept after it is first opened
+            urlPattern: /\/demo3d\/.*/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "demo-3d",
+              expiration: { maxEntries: 150 },
+            },
+          },
+          {
             urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
             handler: "NetworkOnly",
           },

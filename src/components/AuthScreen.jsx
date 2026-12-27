@@ -79,6 +79,26 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
     }
   };
 
+  const sendReset = async () => {
+    setError("");
+    setNotice("");
+    if (!email.trim()) {
+      setError("Type your email first, then tap “Forgot password?”.");
+      return;
+    }
+    setBusy(true);
+    const { error: resetErr } = await getSupabase().auth.resetPasswordForEmail(
+      email.trim(),
+      { redirectTo: `${window.location.origin}/?reset=1` },
+    );
+    setBusy(false);
+    if (resetErr) setError(resetErr.message);
+    else
+      setNotice(
+        "If an account uses this email, a link to choose a new password is on its way.",
+      );
+  };
+
   const needsConfig = !cfg.url || !cfg.anonKey;
 
   return (
@@ -255,6 +275,18 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
 
               {error && <div className="banner error">{error}</div>}
               {notice && <div className="banner success">{notice}</div>}
+
+              {mode === "signin" && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ alignSelf: "flex-start" }}
+                  disabled={busy}
+                  onClick={sendReset}
+                >
+                  Forgot password?
+                </button>
+              )}
 
               <button
                 type="submit"

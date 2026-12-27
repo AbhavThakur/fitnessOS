@@ -52,6 +52,14 @@ Until these steps are done, the app shows Fitbit as "Not possible yet".
 6. In Supabase → Edge Functions → Secrets, add `GOOGLE_HEALTH_CLIENT_ID` and `GOOGLE_HEALTH_CLIENT_SECRET`. Never put the secret in the app or in Git.
 7. Deploy the function `fitbit-sync` with both files, `index.ts` and `core.ts`, and keep the legacy JWT check off. The function checks the user itself.
 
+## 3D exercise demos
+
+The player in `src/lib/demo3d/` and the files in `public/demo3d/` come from [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). Only the exercises listed in `src/lib/demos.js` are copied. To add one, copy its two clips from that project's `data/clips/`, any new rig or equipment they name, and its entry in `catalog.json`.
+
+## Password reset
+
+In Supabase → Authentication → URL Configuration, the site URL must be the live address, and `https://fitness-level.vercel.app/?reset=1` must be an allowed redirect.
+
 ## Amazfit T-Rex 3 Sync Architecture (100% Free)
 
 - **Primary automated sync (zero watch code):** Zepp App → **Intervals.icu** (free tier, official Zepp 3rd-party link) → `intervals-sync` Supabase Edge Function pulls both completed workouts (hikes, badminton, runs) **and** daily wellness (Sleep, HRV, RHR, Steps, CTL/ATL) using your free personal API key from `intervals.icu → Settings → Developer Settings`.

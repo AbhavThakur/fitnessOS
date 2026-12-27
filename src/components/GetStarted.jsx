@@ -13,6 +13,7 @@ const TITLES = {
 export function GetStarted({
   steps,
   canPrompt,
+  isWatchConnected,
   onInstall,
   onToast,
   onSynced,
@@ -20,7 +21,7 @@ export function GetStarted({
   onClose,
 }) {
   const [index, setIndex] = useState(0);
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState(isWatchConnected);
   const step = steps[index];
   const isLast = index === steps.length - 1;
   const next = () => (isLast ? onClose() : setIndex(index + 1));

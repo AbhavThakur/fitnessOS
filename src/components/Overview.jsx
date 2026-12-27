@@ -116,7 +116,12 @@ export function Overview({
       weekStartsOn,
       customTypes: profile?.custom_activity_types || [],
     }),
-    [workoutSessions, allActivities, weekStartsOn, profile?.custom_activity_types],
+    [
+      workoutSessions,
+      allActivities,
+      weekStartsOn,
+      profile?.custom_activity_types,
+    ],
   );
   const activities = useMemo(
     () => allActivities.filter(isTrainingActivity),

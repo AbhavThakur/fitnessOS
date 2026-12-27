@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Zap } from "lucide-react";
+import { AvatarContext, readAvatar } from "../lib/avatar";
+import { Athlete } from "./Athlete";
 import { WelcomePage } from "./WelcomePage";
 
 const THIS_YEAR = new Date().getFullYear();
@@ -174,6 +176,20 @@ export function OnboardingWizard({ user, onComplete }) {
                 <option value="Other">Other</option>
               </select>
             </div>
+            {form.sex && (
+              <>
+                <div className="avatar-preview">
+                  <AvatarContext.Provider
+                    value={readAvatar(undefined, form.sex)}
+                  >
+                    <Athlete place="stand" muscles={[]} />
+                  </AvatarContext.Provider>
+                </div>
+                <p className="small muted">
+                  This is you in the app. You can change the look later.
+                </p>
+              </>
+            )}
           </div>
         )}
 
