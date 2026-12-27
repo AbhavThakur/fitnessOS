@@ -1,6 +1,6 @@
 /** How the drawn person looks. The choice is kept with the account. */
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 export const BODIES = [
   { key: "woman", label: "Woman" },
@@ -56,16 +56,18 @@ export const AvatarContext = createContext(readAvatar(null));
 /** The chosen look as colours, for the drawings. */
 export function useFigure() {
   const avatar = useContext(AvatarContext);
-  const skin = find(SKINS, avatar.skin);
-  const top = find(TOPS, avatar.top);
-  return {
-    isWoman: avatar.body === "woman",
-    hairStyle: avatar.hair,
-    beard: avatar.beard,
-    skin: skin.color,
-    skinShade: skin.shade,
-    hair: find(HAIR_COLOURS, avatar.hairColour).color,
-    shirt: top.color,
-    shirtShade: top.shade,
-  };
+  return useMemo(() => {
+    const skin = find(SKINS, avatar.skin);
+    const top = find(TOPS, avatar.top);
+    return {
+      isWoman: avatar.body === "woman",
+      hairStyle: avatar.hair,
+      beard: avatar.beard,
+      skin: skin.color,
+      skinShade: skin.shade,
+      hair: find(HAIR_COLOURS, avatar.hairColour).color,
+      shirt: top.color,
+      shirtShade: top.shade,
+    };
+  }, [avatar]);
 }

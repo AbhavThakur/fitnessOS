@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image as ImageIcon, Video, X } from "lucide-react";
+import { useFigure } from "../lib/avatar";
 import { PERIODS, shareSummary } from "../lib/share";
 import {
   CARD_HEIGHT,
@@ -7,7 +8,6 @@ import {
   CARD_WIDTH,
   drawCard,
 } from "../lib/shareCard";
-import { Athlete } from "./Athlete";
 import { Modal } from "./Modal";
 import { Segmented } from "./Segmented";
 
@@ -18,22 +18,11 @@ const videoType = () =>
     MediaRecorder.isTypeSupported(type),
   );
 
-const loadFigure = (svg) =>
-  new Promise((resolve) => {
-    const copy = svg.cloneNode(true);
-    copy.setAttribute("width", "400");
-    copy.setAttribute("height", "460");
-    const image = new window.Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
-  });
-
 export function ShareSheet({ data, onToast, onClose }) {
   const [period, setPeriod] = useState("week");
   const [made, setMade] = useState({});
   const canvasRef = useRef(null);
-  const figureRef = useRef(null);
+  const look = useFigure();
   const summary = useMemo(
     () => shareSummary({ ...data, period }),
     [data, period],
@@ -54,7 +43,6 @@ export function ShareSheet({ data, onToast, onClose }) {
       }));
 
     const play = async () => {
-      const figure = await loadFigure(figureRef.current.querySelector("svg"));
       await document.fonts.load("900 100px Archivo").catch(() => null);
       if (isStopped) return;
       const canvas = canvasRef.current;
@@ -63,8 +51,26 @@ export function ShareSheet({ data, onToast, onClose }) {
         "(prefers-reduced-motion: reduce)",
       ).matches;
       const type = videoType();
-      drawCard(ctx, summary, figure, isStill ? CARD_SECONDS : 0);
-      if (type && !isStill) {
+
+      // The picture shows the top sport, not the sleep that ends the video
+      const poster = document.createElement("canvas");
+      poster.width = CARD_WIDTH;
+      poster.height = CARD_HEIGHT;
+      drawCard(poster.getContext("2d"), summary, look, null);
+      poster.toBlob(
+        (blob) =>
+          keep({
+            picture: new File([blob], "fitnessos.png", { type: "image/png" }),
+          }),
+        "image/png",
+      );
+      if (isStill) {
+        drawCard(ctx, summary, look, null);
+        return;
+      }
+
+      drawCard(ctx, summary, look, 0);
+      if (type) {
         const chunks = [];
         recorder = new MediaRecorder(canvas.captureStream(30), {
           mimeType: type,
@@ -79,22 +85,10 @@ export function ShareSheet({ data, onToast, onClose }) {
       }
       const begin = performance.now();
       const tick = (now) => {
-        const t = isStill
-          ? CARD_SECONDS
-          : Math.min(CARD_SECONDS, (now - begin) / 1000);
-        drawCard(ctx, summary, figure, t);
-        if (t < CARD_SECONDS) {
-          frame = requestAnimationFrame(tick);
-          return;
-        }
-        canvas.toBlob(
-          (blob) =>
-            keep({
-              picture: new File([blob], "fitnessos.png", { type: "image/png" }),
-            }),
-          "image/png",
-        );
-        if (recorder?.state === "recording") recorder.stop();
+        const t = Math.min(CARD_SECONDS, (now - begin) / 1000);
+        drawCard(ctx, summary, look, t);
+        if (t < CARD_SECONDS) frame = requestAnimationFrame(tick);
+        else if (recorder?.state === "recording") recorder.stop();
       };
       frame = requestAnimationFrame(tick);
     };
@@ -105,7 +99,7 @@ export function ShareSheet({ data, onToast, onClose }) {
       cancelAnimationFrame(frame);
       if (recorder?.state === "recording") recorder.stop();
     };
-  }, [summary]);
+  }, [summary, look]);
 
   const share = async (file) => {
     try {
@@ -143,9 +137,6 @@ export function ShareSheet({ data, onToast, onClose }) {
         value={period}
         onChange={setPeriod}
       />
-      <div ref={figureRef} hidden>
-        <Athlete place="stand" muscles={[]} />
-      </div>
       {summary ? (
         <>
           <canvas

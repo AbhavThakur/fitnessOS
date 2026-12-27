@@ -1,14 +1,7 @@
 import React from "react";
 import { useFigure } from "../lib/avatar";
 import { between, joints } from "../lib/figure";
-
-const KIT = {
-  shorts: "#1c2b4a",
-  shortsShade: "#121d35",
-  shoe: "#ffffff",
-  sole: "#e2503a",
-  worked: "var(--worked, #ff7d3b)",
-};
+import { FACES, HAIR_BEHIND, KIT, SHOE, TORSOS, WAIST } from "../lib/shapes";
 
 /** A tapered limb: two circles joined by their outer tangents. */
 function Limb({ from, to, r1, r2, fill }) {
@@ -66,10 +59,7 @@ function Leg({ hip, knee, ankle, worked, facing, far }) {
       {!flat && (
         <g transform={`translate(${ankle[0]} ${ankle[1]}) scale(${facing} 1)`}>
           <Limb from={[0, -4]} to={[0, 4]} r1={9} r2={9} fill="#f4f6f8" />
-          <path
-            d="M-11 2 Q-13 16 -11 20 L27 20 Q29 10 14 5 L10 0 Q0 6 -11 2Z"
-            fill={KIT.shoe}
-          />
+          <path d={SHOE} fill={KIT.shoe} />
           <rect x="-13" y="18" width="42" height="6" rx="3" fill={KIT.sole} />
         </g>
       )}
@@ -109,19 +99,6 @@ function Arm({ shoulder, elbow, hand, armWorked, shoulderWorked, far }) {
   );
 }
 
-const TORSOS = {
-  man: {
-    body: "M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -40 8 L40 8 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z",
-    shade:
-      "M22 -131 Q50 -130 62 -108 Q48 -62 35 -34 Q36 -10 40 8 L14 8 Q20 -40 26 -70 Q34 -104 22 -131Z",
-  },
-  woman: {
-    body: "M-16 -130 Q-38 -128 -50 -110 Q-42 -90 -36 -76 Q-26 -56 -27 -44 Q-30 -22 -44 -2 L-42 10 L42 10 L44 -2 Q30 -22 27 -44 Q26 -56 36 -76 Q42 -90 50 -110 Q38 -128 16 -130 Q0 -110 -16 -130Z",
-    shade:
-      "M18 -129 Q38 -128 50 -110 Q42 -90 36 -76 Q26 -56 27 -44 Q30 -22 44 -2 L42 10 L14 10 Q16 -34 20 -62 Q28 -104 18 -129Z",
-  },
-};
-
 function Torso({ hip, tilt, worked }) {
   const look = useFigure();
   const shape = TORSOS[look.isWoman ? "woman" : "man"];
@@ -129,12 +106,7 @@ function Torso({ hip, tilt, worked }) {
     <g transform={`translate(${hip[0]} ${hip[1]}) rotate(${tilt})`}>
       <path d={shape.body} fill={look.shirt} />
       <path d={shape.shade} fill={look.shirtShade} />
-      {look.isWoman && (
-        <path
-          d="M-36 -16 Q0 -8 36 -16 L44 -2 L42 10 L-42 10 L-44 -2Z"
-          fill={KIT.shorts}
-        />
-      )}
+      {look.isWoman && <path d={WAIST} fill={KIT.shorts} />}
       {worked.has("Back") && (
         <path
           d="M-46 -84 Q-42 -56 -34 -36 L-26 -44 Q-34 -66 -46 -84Z M46 -84 Q42 -56 34 -36 L26 -44 Q34 -66 46 -84Z"
@@ -165,12 +137,7 @@ function HairBack({ head, tilt }) {
       transform={`translate(${head[0]} ${head[1]}) rotate(${tilt})`}
       fill={hair}
     >
-      {hairStyle === "long" && (
-        <path d="M-27 -16 Q-36 30 -34 64 Q-18 76 -8 56 L8 56 Q18 76 34 64 Q36 30 27 -16 Q20 -44 0 -44 Q-20 -44 -27 -16Z" />
-      )}
-      {hairStyle === "ponytail" && (
-        <path d="M12 -32 Q46 -36 47 0 Q48 34 30 54 Q34 22 20 -4Z" />
-      )}
+      {HAIR_BEHIND[hairStyle] && <path d={HAIR_BEHIND[hairStyle]} />}
       {hairStyle === "bun" && <circle cy="-43" r="15" />}
     </g>
   );
@@ -189,29 +156,10 @@ function Head({ head, neck, tilt }) {
         fill={look.skinShade}
       />
       <g transform={`translate(${head[0]} ${head[1]}) rotate(${tilt})`}>
-        <path
-          d={
-            look.isWoman
-              ? "M-21 -12 Q-22 -32 0 -33 Q22 -32 21 -12 Q21 8 12 20 Q6 29 0 29 Q-6 29 -12 20 Q-21 8 -21 -12Z"
-              : "M-23 -12 Q-24 -32 0 -33 Q24 -32 23 -12 Q24 8 15 20 Q7 30 0 30 Q-7 30 -15 20 Q-24 8 -23 -12Z"
-          }
-          fill={look.skin}
-        />
-        <path
-          d="M8 -32 Q22 -30 21 -12 Q21 8 12 20 Q6 29 0 29 Q11 12 11 -8Z"
-          fill={look.skinShade}
-          opacity="0.55"
-        />
-        {look.beard && (
-          <path
-            d="M-22 4 Q-20 20 -11 27 Q-5 33 0 33 Q5 33 11 27 Q20 20 22 4 Q15 16 7 15 Q0 12 -7 15 Q-15 16 -22 4Z"
-            fill={look.hair}
-          />
-        )}
-        <path
-          d="M-25 -6 Q-31 -30 -14 -39 Q6 -49 22 -36 Q31 -24 25 -6 Q22 -20 12 -23 Q-6 -20 -17 -23 Q-23 -18 -25 -6Z"
-          fill={look.hair}
-        />
+        <path d={FACES[look.isWoman ? "woman" : "man"]} fill={look.skin} />
+        <path d={FACES.shade} fill={look.skinShade} opacity="0.55" />
+        {look.beard && <path d={FACES.beard} fill={look.hair} />}
+        <path d={FACES.fringe} fill={look.hair} />
       </g>
     </g>
   );
