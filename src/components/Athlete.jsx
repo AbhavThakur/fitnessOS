@@ -11,7 +11,7 @@ const KIT = {
   shortsShade: "#121d35",
   shoe: "#ffffff",
   sole: "#e2503a",
-  worked: "#ff7d3b",
+  worked: "var(--worked, #ff7d3b)",
 };
 
 /** A tapered limb: two circles joined by their outer tangents. */
@@ -210,6 +210,7 @@ function BehindProps({ place }) {
 }
 
 function FrontProps({ place }) {
+  if (place === "stand") return null;
   if (place === "gym")
     return (
       <g>
@@ -288,6 +289,71 @@ function FrontProps({ place }) {
       <circle cx="184" cy="312" r="11" fill={KIT.skin} />
       <circle cx="216" cy="312" r="11" fill={KIT.skin} />
     </g>
+  );
+}
+
+/** Front view with every zone in its own colour: `paint` is { left_arm, right_arm, trunk, left_leg, right_leg }. */
+export function BodyFigure({ paint, onSelect }) {
+  const j = joints("stand");
+  const zone = (key, children) => (
+    <g
+      key={key}
+      fill={paint[key]}
+      style={{ cursor: "pointer" }}
+      onClick={() => onSelect(key)}
+    >
+      {children}
+    </g>
+  );
+  return (
+    <svg className="body-figure" viewBox="96 26 208 424" aria-hidden="true">
+      <ellipse
+        cx="200"
+        cy="440"
+        rx="96"
+        ry="9"
+        fill="rgb(var(--tint) / 0.12)"
+      />
+      {["left", "right"].map((side, i) => {
+        const [knee, ankle] = j.legs[i];
+        return zone(
+          `${side}_leg`,
+          <>
+            <Limb from={j.hips[i]} to={knee} r1={27} r2={17} />
+            <Limb from={knee} to={ankle} r1={16} r2={9} />
+            <Limb
+              from={between(knee, ankle, 0.16)}
+              to={between(knee, ankle, 0.58)}
+              r1={18}
+              r2={11}
+            />
+            <path
+              fill={KIT.shorts}
+              d={`M${ankle[0] - 11} ${ankle[1] + 2}h22q4 10 2 17h-26q-2 -7 2 -17Z`}
+            />
+          </>,
+        );
+      })}
+      {zone(
+        "trunk",
+        <path
+          transform={`translate(${j.hip[0]} ${j.hip[1]})`}
+          d="M-20 -132 Q-50 -130 -62 -108 Q-48 -62 -35 -34 Q-36 -10 -42 10 Q0 26 42 10 Q36 -10 35 -34 Q48 -62 62 -108 Q50 -130 20 -132 Q0 -118 -20 -132Z"
+        />,
+      )}
+      <Head head={j.head} neck={j.neck} tilt={0} />
+      {["left", "right"].map((side, i) => {
+        const [elbow, hand] = j.arms[i];
+        return zone(
+          `${side}_arm`,
+          <>
+            <Limb from={j.shoulders[i]} to={elbow} r1={20} r2={13} />
+            <Limb from={elbow} to={hand} r1={14} r2={9} />
+            <circle cx={hand[0]} cy={hand[1]} r="12" fill={KIT.skin} />
+          </>,
+        );
+      })}
+    </svg>
   );
 }
 

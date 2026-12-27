@@ -207,7 +207,7 @@ export function Overview({
     .slice(0, 3)
     .map((g) => {
       const { current, pct } = evaluateGoal(g, goalContext);
-      const { label, emoji, color } = getActivityMeta(
+      const { label, key, color } = getActivityMeta(
         g.activity_type,
         customTypes,
       );
@@ -215,7 +215,7 @@ export function Overview({
       return {
         key: g.id,
         label: isCount ? label : `${label} ${g.unit}`,
-        emoji,
+        art: key,
         color,
         isCount,
         current,

@@ -12,6 +12,7 @@ import {
 import { intervalsActivityDetail } from "../lib/supabase";
 import { HeartRateChart } from "./Charts";
 import { Modal } from "./Modal";
+import { Art } from "./Art";
 
 const EFFORT_COLORS = {
   Easy: "var(--sky)",
@@ -113,7 +114,7 @@ export function ActivityDetailModal({
               borderColor: "transparent",
             }}
           >
-            {meta.emoji}
+            <Art name={meta.key} />
           </div>
           <div style={{ minWidth: 0 }}>
             <h3>{item.title}</h3>

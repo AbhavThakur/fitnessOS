@@ -1,5 +1,29 @@
 /** Joints on a 400 x 460 stage. Shoulders, neck and head follow from hip and tilt. */
 const POSES = {
+  stand: {
+    hip: [200, 236],
+    tilt: 0,
+    arms: [
+      [
+        [132, 194],
+        [122, 262],
+      ],
+      [
+        [268, 194],
+        [278, 262],
+      ],
+    ],
+    legs: [
+      [
+        [172, 330],
+        [166, 420],
+      ],
+      [
+        [228, 330],
+        [234, 420],
+      ],
+    ],
+  },
   gym: {
     hip: [200, 236],
     tilt: 0,

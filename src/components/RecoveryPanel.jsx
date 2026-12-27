@@ -6,7 +6,7 @@ import { DailyTrendChart, FitnessChart, SmoothTrendChart } from "./Charts";
 const STATUS_LABELS = {
   good: "Good",
   ok: "Normal",
-  watch: "Watch",
+  watch: "Take care",
   learning: "Learning",
 };
 
@@ -52,7 +52,10 @@ export function RecoveryPanel({ signals, telemetry, trainingDays }) {
             {s.points.length > 1 && (
               <SmoothTrendChart
                 data={s.points.slice(-30).map((p) => ({
-                  label: p.date.slice(5),
+                  label: new Date(`${p.date}T12:00`).toLocaleDateString(
+                    undefined,
+                    { month: "short", day: "numeric" },
+                  ),
                   value:
                     s.key === "sleep"
                       ? Math.round((p.value / 60) * 10) / 10

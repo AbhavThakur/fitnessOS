@@ -152,6 +152,11 @@
   --paint: #14664d;
 }
 
+.paint .badge {
+  background: #14213d;
+  color: #fff;
+}
+
 .paint.ink {
   --paint: var(--chrome);
 }
@@ -328,18 +333,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 26px;
+  font-size: 30px;
   line-height: 1;
 }
 
 .target-tokens span {
-  opacity: 0.6;
-  filter: grayscale(1) brightness(1.7);
+  opacity: 0.38;
 }
 
 .target-tokens .on {
   opacity: 1;
-  filter: none;
 }
 
 .target-track {
@@ -477,9 +480,9 @@
 
 .habit-mark {
   display: grid;
-  height: 28px;
+  height: 52px;
   place-items: center;
-  font-size: 24px;
+  font-size: 34px;
   line-height: 1;
 }
 
@@ -575,22 +578,46 @@
 }
 
 .split-head {
+  --worked: #ffc93c;
+
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 18px 14px 16px 20px;
+  align-items: center;
+  min-height: 196px;
+  padding: 18px 136px 18px 20px;
+  overflow: hidden;
   background: var(--plate);
   color: var(--on-plate);
+}
+
+.split:nth-child(4n + 3) .split-head {
+  --worked: #e2503a;
+}
+
+.split-figure {
+  position: absolute;
+  top: 6px;
+  right: -14px;
+  width: 160px;
+  height: 184px;
+}
+
+.split-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.split-foot .btn:first-child {
+  flex: 1;
+  margin-right: 4px;
 }
 
 .split-head h2 {
   color: inherit;
   font-size: 2.1rem;
-}
-
-.split-head .btn {
-  color: inherit;
+  line-height: 1;
+  margin-bottom: 8px;
 }
 
 .split-body {
@@ -638,6 +665,63 @@
   background: rgb(var(--tint) / 0.05);
 }
 
+/* ── Body map and muscles ───────────────────────────────────────────────── */
+
+.body-map {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+}
+
+.body-figure {
+  display: block;
+  height: 430px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.body-map-values {
+  display: flex;
+  gap: 40px;
+}
+
+.body-map-values strong {
+  display: block;
+  font-size: 3rem;
+  font-weight: 800;
+  font-stretch: 84%;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.body-map-split {
+  height: 18px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgb(var(--tint) / 0.14);
+}
+
+.body-map-split span {
+  display: block;
+  height: 100%;
+  background: var(--level);
+  transition: width 0.35s ease;
+}
+
+.muscle-panel {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+}
+
+.muscle-figure {
+  position: relative;
+  aspect-ratio: 220 / 250;
+}
+
 /* ── Goals ──────────────────────────────────────────────────────────────── */
 
 .goal-list {
@@ -649,7 +733,25 @@
 .goal {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--sport, var(--custom));
+  color: var(--on-sport);
+}
+
+.goal h3,
+.goal .btn {
+  color: inherit;
+}
+
+.goal h3 {
+  margin-top: auto;
+  font-size: 1.25rem;
+}
+
+.goal-art {
+  font-size: 40px;
 }
 
 .goal.paused {
@@ -657,8 +759,7 @@
 }
 
 .goal-value {
-  margin-top: auto;
-  font-size: 2.7rem;
+  font-size: 3.4rem;
   font-weight: 800;
   font-stretch: 84%;
   letter-spacing: -0.04em;
@@ -667,8 +768,7 @@
 
 .goal-value span {
   margin-left: 4px;
-  color: var(--text-muted);
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -689,7 +789,7 @@
 .two-up {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 18px;
 }
 
@@ -698,6 +798,13 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
   align-items: start;
   gap: 24px;
+}
+
+@media (min-width: 981px) {
+  .log-layout > :first-child {
+    position: sticky;
+    top: 20px;
+  }
 }
 
 /* ── Quick log drawer ───────────────────────────────────────────────────── */
@@ -737,6 +844,37 @@
   }
 }
 
+/* ── Drawn icons ────────────────────────────────────────────────────────── */
+
+.art {
+  display: block;
+  flex-shrink: 0;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.art-dot {
+  display: inline-grid;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sport);
+  font-size: 17px;
+}
+
+.chip .art-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.chip:has(.art-dot) {
+  padding-left: 6px;
+}
+
 .log-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -751,20 +889,20 @@
   padding: 16px;
   border: none;
   border-radius: var(--radius-md);
-  background: rgb(var(--tint) / 0.06);
-  font-size: 16px;
+  background: var(--sport);
+  color: var(--on-sport);
+  font-size: 17px;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease;
 }
 
 .log-option:hover {
-  background: var(--bg-card-hover);
+  background: color-mix(in srgb, var(--sport) 88%, var(--on-sport));
 }
 
 .log-icon {
-  font-size: 30px;
+  font-size: 36px;
   line-height: 1;
 }
 
@@ -894,8 +1032,23 @@
   }
 
   .target-tokens {
-    gap: 3px;
-    font-size: 20px;
+    gap: 2px;
+    font-size: 17px;
+  }
+
+  .body-map,
+  .muscle-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .body-figure {
+    height: 340px;
+  }
+
+  .muscle-figure {
+    width: 190px;
+    margin: 0 auto;
   }
 
   .target-value {

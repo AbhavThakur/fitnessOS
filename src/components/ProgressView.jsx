@@ -16,9 +16,11 @@ import {
 } from "./Charts";
 import { ActivityCalendar } from "./ActivityCalendar";
 import { SessionRow } from "./SessionRow";
-import { BodySilhouette } from "./BodySilhouette";
+import { BodyMap } from "./BodyMap";
+import { Athlete } from "./Athlete";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { PageBanner } from "./PageBanner";
+import { ArtDot } from "./Art";
 import { Segmented } from "./Segmented";
 
 const SECTIONS = [
@@ -152,17 +154,40 @@ export function ProgressView({
     }))
     .sort((a, b) => b.vol - a.vol);
 
+  const banner = {
+    activities: {
+      place: "trail",
+      title: "Progress",
+      text:
+        trained.length > 0
+          ? `${trained.length} sessions and ${formatDuration(trained.reduce((sum, e) => sum + (Number(e.duration_sec) || 0), 0))} of training so far.`
+          : "Your first session starts the climb.",
+    },
+    recovery: {
+      place: "camp",
+      air: "night",
+      title: "Recovery",
+      text: "How rested you are, next to your own normal.",
+    },
+    body: {
+      place: "gym",
+      title: "Body",
+      text:
+        scansAsc.length > 0
+          ? `Last measured on ${new Date(scansAsc.at(-1).measured_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.`
+          : "Your first weigh-in starts here.",
+    },
+    analytics: {
+      place: "court",
+      air: "evening",
+      title: "Analytics",
+      text: "Where your training time goes, week by week.",
+    },
+  }[subTab];
+
   return (
     <div className="stack">
-      <PageBanner
-        place="trail"
-        title="Progress"
-        text={
-          trained.length > 0
-            ? `${trained.length} sessions and ${formatDuration(trained.reduce((sum, e) => sum + (Number(e.duration_sec) || 0), 0))} of training so far.`
-            : "Your first session starts the climb."
-        }
-      />
+      <PageBanner key={subTab} {...banner} />
 
       <div className="page-tools">
         <Segmented
@@ -207,7 +232,7 @@ export function ProgressView({
                   className={`chip ${filterType === opt.key ? "active" : ""}`}
                   onClick={() => setFilterType(opt.key)}
                 >
-                  {opt.emoji ? `${opt.emoji} ` : ""}
+                  {opt.color && <ArtDot name={opt.key} color={opt.color} />}
                   {opt.label}
                 </button>
               ))}
@@ -350,11 +375,14 @@ export function ProgressView({
                     Tap a part to see its muscle and fat
                   </div>
                 </div>
-                <span className="tiny muted mono">
-                  {new Date(segmentalScan.measured_at).toLocaleDateString()}
+                <span className="small muted">
+                  {new Date(segmentalScan.measured_at).toLocaleDateString(
+                    undefined,
+                    { month: "long", day: "numeric" },
+                  )}
                 </span>
               </div>
-              <BodySilhouette segmental={segmentalScan.segmental} />
+              <BodyMap segmental={segmentalScan.segmental} />
             </div>
           )}
 
@@ -441,17 +469,14 @@ export function ProgressView({
           {sportSeries.length > 0 && (
             <div className="card stack-sm">
               <div>
-                <h3>Training time by sport</h3>
-                <div className="tiny muted">Hours per week, last 8 weeks</div>
+                <h2>Training time by sport</h2>
+                <div className="small muted">Hours a week</div>
               </div>
               <WeeklySportChart rows={sportWeeks.rows} series={sportSeries} />
-              <div className="row-wrap tiny muted" style={{ gap: 12 }}>
+              <div className="row-wrap small" style={{ gap: 12 }}>
                 {sportSeries.map((s) => (
-                  <span key={s.key} className="row" style={{ gap: 5 }}>
-                    <span
-                      className="legend-dot"
-                      style={{ background: s.color }}
-                    />
+                  <span key={s.key} className="row" style={{ gap: 7 }}>
+                    <ArtDot name={s.key} color={s.color} />
                     {s.label}
                   </span>
                 ))}
@@ -459,42 +484,38 @@ export function ProgressView({
             </div>
           )}
 
-          <div className="card">
-            <div className="card-header">
-              <div>
-                <h3>Your last 8 weeks</h3>
-                <div className="tiny muted">
-                  Green = hit weekly goal • walks and very short rides
-                  don&apos;t count
-                </div>
-              </div>
-              {consistency.scorePct != null && (
-                <span
-                  className={`badge mono ${consistency.scorePct >= 70 ? "badge-success" : consistency.scorePct >= 35 ? "badge-amber" : ""}`}
-                >
-                  {consistency.scorePct}% hit rate
-                </span>
-              )}
+          <section className="paint court stack-sm">
+            <div>
+              <h2>Sessions a week</h2>
+              <p>
+                {consistency.trackedWeeks > 0
+                  ? `You reached ${consistency.history.at(-1).target} sessions in ${consistency.hitWeeks} of ${consistency.trackedWeeks} weeks. Those are the yellow bars.`
+                  : "Your weeks show up here once you train."}
+              </p>
             </div>
             <ConsistencyBarChart data={consistency.history} />
-          </div>
+            <p className="small">Walks and very short rides are not counted.</p>
+          </section>
 
-          <div className="card stack-sm">
-            <h3>Sets per muscle</h3>
-            {muscleRows.length === 0 ? (
-              <div className="empty-state">
-                <p className="small muted">
-                  Complete strength sessions to see real muscle-group volume
-                  distribution.
+          <section className="paint fitness muscle-panel">
+            <div className="muscle-figure">
+              <Athlete place="stand" muscles={muscleRows.map((m) => m.name)} />
+            </div>
+            <div className="card-stack">
+              <div>
+                <h2>Muscles you train</h2>
+                <p>
+                  {muscleRows.length > 0
+                    ? "Share of all the weight you lifted."
+                    : "Log your sets with Start on the Workouts page. The muscles you train light up here, with how much each one lifted."}
                 </p>
               </div>
-            ) : (
-              muscleRows.map((m) => (
-                <div key={m.name} className="stack-sm" style={{ gap: 5 }}>
-                  <div className="row-between small">
-                    <span style={{ fontWeight: 600 }}>{m.name}</span>
-                    <span className="mono muted">
-                      {m.pct}% ({m.vol.toLocaleString()} kg)
+              {muscleRows.map((m) => (
+                <div key={m.name} className="meter">
+                  <div className="row-between">
+                    <span>{m.name}</span>
+                    <span>
+                      <strong>{m.pct}%</strong> {m.vol.toLocaleString()} kg
                     </span>
                   </div>
                   <div className="progress-track">
@@ -502,14 +523,14 @@ export function ProgressView({
                       className="progress-fill"
                       style={{
                         width: `${m.pct}%`,
-                        background: "var(--accent)",
+                        background: "#ffc93c",
                       }}
                     />
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
     </div>

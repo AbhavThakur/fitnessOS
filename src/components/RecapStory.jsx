@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Share2, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { formatDuration } from "../lib/metrics";
 import { Modal } from "./Modal";
+import { Art } from "./Art";
 
 export function RecapStory({ recap, tone, onToast, onClose }) {
   const [index, setIndex] = useState(0);
@@ -84,8 +85,8 @@ export function RecapStory({ recap, tone, onToast, onClose }) {
         {slide.bars?.map((bar) => (
           <div key={bar.label} className="story-bar">
             <div className="row-between">
-              <span>
-                {bar.emoji} {bar.label} × {bar.count}
+              <span className="row">
+                <Art name={bar.key} /> {bar.label} × {bar.count}
               </span>
               <strong>{formatDuration(bar.minutes * 60)}</strong>
             </div>

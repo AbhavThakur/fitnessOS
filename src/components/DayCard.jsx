@@ -1,6 +1,7 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { DAILY_HABITS } from "../lib/coach";
+import { Art } from "./Art";
 
 /** Time, sleep, steps and the three habits of the day shown. */
 export function DayCard({ dayLabel, meters, habits, onToggleHabit }) {
@@ -37,7 +38,11 @@ export function DayCard({ dayLabel, meters, habits, onToggleHabit }) {
               onClick={() => onToggleHabit(h.key, !isDone)}
             >
               <span className="habit-mark" aria-hidden="true">
-                {isDone ? <Check size={20} strokeWidth={3} /> : h.emoji}
+                {isDone ? (
+                  <Check size={24} strokeWidth={3} />
+                ) : (
+                  <Art name={h.key} />
+                )}
               </span>
               {h.label}
             </button>

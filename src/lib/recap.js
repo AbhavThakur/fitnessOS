@@ -130,7 +130,7 @@ export function buildRecap({
       const meta = getActivityMeta(type, customTypes);
       return {
         label: meta.label,
-        emoji: meta.emoji,
+        key: meta.key,
         color: meta.color,
         count: list.length,
         minutes: minutesOf(list),

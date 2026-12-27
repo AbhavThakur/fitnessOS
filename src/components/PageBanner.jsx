@@ -4,8 +4,7 @@ import { Athlete } from "./Athlete";
 import { Backdrop, Ground } from "./Backdrop";
 
 /** The top of every tab except the Overview: a place, the page name and one true sentence. */
-export function PageBanner({ place, title, text }) {
-  const air = airFor(new Date());
+export function PageBanner({ place, title, text, air = airFor(new Date()) }) {
   return (
     <section className="scene page-banner" data-place={place} data-air={air}>
       <div className="scene-view">

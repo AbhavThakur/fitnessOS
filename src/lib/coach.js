@@ -199,7 +199,10 @@ export function computeFitness(telemetry = [], now = new Date()) {
     fatigue: Math.round(fatigue.value),
     change: before ? Math.round(latest.value - before.value) : null,
     points: fitness.map((p) => ({
-      label: p.date.slice(5),
+      label: new Date(`${p.date}T12:00`).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      }),
       fitness: p.value,
       fatigue: fatigueByDay.get(p.date) ?? null,
     })),
@@ -845,9 +848,9 @@ export function buildMonthlyWrapped({
 }
 
 export const DAILY_HABITS = [
-  { key: "protein", label: "Protein 140g+", emoji: "🥩" },
-  { key: "water", label: "Water 3L+", emoji: "💧" },
-  { key: "sleep", label: "Sleep 7h+", emoji: "🌙" },
+  { key: "protein", label: "Protein 140g+" },
+  { key: "water", label: "Water 3L+" },
+  { key: "sleep", label: "Sleep 7h+" },
 ];
 
 export function todayIsoKey(d = new Date()) {

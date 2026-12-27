@@ -2,6 +2,7 @@ import React from "react";
 import { ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { getActivityMeta } from "../data/defaults";
 import { formatDuration } from "../lib/metrics";
+import { Art } from "./Art";
 
 function describe(entry) {
   const r = entry.raw;
@@ -34,7 +35,9 @@ export function SessionRow({ entry, customTypes, onOpen, onEdit, onDelete }) {
         className="session-main"
         onClick={() => onOpen(entry)}
       >
-        <span className="session-icon">{meta.emoji}</span>
+        <span className="session-icon">
+          <Art name={meta.key} />
+        </span>
         <span className="session-body">
           <span className="session-title">{entry.title}</span>
           <span className="session-meta tiny muted">

@@ -19,7 +19,12 @@ import {
 } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { PageBanner } from "./PageBanner";
-import { BUILT_IN_ACTIVITY_TYPES, getActivityMeta } from "../data/defaults";
+import { Art } from "./Art";
+import {
+  BODY_LOOK,
+  BUILT_IN_ACTIVITY_TYPES,
+  getActivityMeta,
+} from "../data/defaults";
 import { evaluateGoal } from "../lib/metrics";
 import {
   getEdgeFunctionUrl,
@@ -32,6 +37,9 @@ import {
   revokeWatchToken,
 } from "../lib/supabase";
 import { Modal } from "./Modal";
+
+const withUnit = (value, unit) =>
+  unit === "%" ? `${value}%` : unit === "idx" ? `${value}` : `${value} ${unit}`;
 
 export function GoalsView({
   initialTab,
@@ -312,27 +320,18 @@ export function GoalsView({
               return (
                 <article
                   key={g.id}
-                  className={`card goal ${paused ? "paused" : ""}`}
+                  className={`goal ${paused ? "paused" : ""}`}
+                  style={{ "--sport": (sport || BODY_LOOK[g.metric])?.color }}
                 >
                   <div
                     className="row-between"
                     style={{ alignItems: "flex-start" }}
                   >
-                    <div style={{ minWidth: 0 }}>
-                      <h3>
-                        {sport ? `${sport.emoji}\u2002` : ""}
-                        {g.title}
-                      </h3>
-                      <div className="small muted" style={{ marginTop: 3 }}>
-                        {paused
-                          ? "Paused"
-                          : ev.met
-                            ? "Reached"
-                            : g.target_date
-                              ? `By ${new Date(`${g.target_date}T12:00`).toLocaleDateString()}`
-                              : ev.periodLabel || "No end date"}
-                      </div>
-                    </div>
+                    <span className="goal-art">
+                      <Art
+                        name={sport?.key || BODY_LOOK[g.metric]?.art || "gym"}
+                      />
+                    </span>
 
                     <div className="row" style={{ gap: 4, flexShrink: 0 }}>
                       <button
@@ -369,24 +368,36 @@ export function GoalsView({
                     </div>
                   </div>
 
+                  <h3>{g.title}</h3>
                   <div className="goal-value">
                     {ev.current ?? "–"}
                     <span>
                       {" "}
                       {g.direction === "at_most" ? "down to" : "of"}{" "}
-                      {Number(g.target_value)} {g.unit}
+                      {withUnit(Number(g.target_value), g.unit)}
                     </span>
                   </div>
-                  <div className="progress-track">
-                    <div
-                      className="progress-fill"
-                      style={{
-                        width: `${ev.pct}%`,
-                        background: sport?.color || "var(--sky)",
-                      }}
-                    />
-                  </div>
-                  {g.notes && <div className="small muted">{g.notes}</div>}
+                  {ev.pct > 0 && (
+                    <div className="target-track" aria-hidden="true">
+                      <span style={{ width: `${ev.pct}%` }} />
+                    </div>
+                  )}
+                  <p>
+                    {paused
+                      ? "Paused"
+                      : [
+                          ev.met
+                            ? `Reached ${ev.periodLabel}`.trim()
+                            : ev.current == null
+                              ? "Not measured yet"
+                              : `${withUnit(Math.abs(Math.round((ev.current - ev.target) * 10) / 10), g.unit)} to go ${ev.periodLabel}`.trim(),
+                          g.target_date &&
+                            `by ${new Date(`${g.target_date}T12:00`).toLocaleDateString(undefined, { month: "long", day: "numeric" })}`,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                  </p>
+                  {g.notes && <p className="small">{g.notes}</p>}
                 </article>
               );
             })
@@ -935,7 +946,7 @@ function GoalEditorModal({ initial, exercises, customTypes, onSave, onClose }) {
               >
                 {allActivities.map((t) => (
                   <option key={t.key} value={t.key}>
-                    {t.emoji} {t.label}
+                    {t.label}
                   </option>
                 ))}
               </select>

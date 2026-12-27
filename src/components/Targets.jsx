@@ -1,5 +1,6 @@
 import React from "react";
 import { Check, Plus } from "lucide-react";
+import { Art } from "./Art";
 
 const plateHeight = (w) =>
   w.hit ? 100 : w.count > 0 ? 34 + (w.count / w.target) * 36 : 12;
@@ -48,7 +49,7 @@ function Target({ target: t }) {
         <div className="target-tokens" aria-hidden="true">
           {Array.from({ length: slots }, (_, i) => (
             <span key={i} className={i < t.current ? "on" : ""}>
-              {t.emoji}
+              <Art name={t.art} />
             </span>
           ))}
         </div>

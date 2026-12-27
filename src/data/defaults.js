@@ -7,7 +7,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "gym",
     label: "Gym",
-    emoji: "🏋️",
     color: "var(--gym)",
     defaultUnit: "sessions",
     hasDistance: false,
@@ -16,7 +15,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "badminton",
     label: "Badminton",
-    emoji: "🏸",
     color: "var(--badminton)",
     defaultUnit: "sessions",
     hasDistance: false,
@@ -25,7 +23,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "trekking",
     label: "Trekking",
-    emoji: "🥾",
     color: "var(--trekking)",
     defaultUnit: "treks",
     hasDistance: true,
@@ -34,7 +31,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "running",
     label: "Running",
-    emoji: "🏃",
     color: "var(--running)",
     defaultUnit: "km",
     hasDistance: true,
@@ -43,7 +39,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "walking",
     label: "Walking",
-    emoji: "🚶",
     color: "var(--walking)",
     defaultUnit: "km",
     hasDistance: true,
@@ -52,7 +47,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "cycling",
     label: "Cycling",
-    emoji: "🚴",
     color: "var(--cycling)",
     defaultUnit: "km",
     hasDistance: true,
@@ -61,7 +55,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "swimming",
     label: "Swimming",
-    emoji: "🏊",
     color: "var(--swimming)",
     defaultUnit: "sessions",
     hasDistance: true,
@@ -70,7 +63,6 @@ export const BUILT_IN_ACTIVITY_TYPES = [
   {
     key: "yoga",
     label: "Yoga / Mobility",
-    emoji: "🧘",
     color: "var(--yoga)",
     defaultUnit: "sessions",
     hasDistance: false,
@@ -91,13 +83,19 @@ export function getActivityMeta(activityType, customTypes = []) {
   return {
     key: key || "other",
     label,
-    emoji: "⚡",
     color: "var(--walking)",
     defaultUnit: "sessions",
     hasDistance: true,
     hasElevation: false,
   };
 }
+
+export const BODY_LOOK = {
+  body_fat_pct: { art: "flame", color: "var(--yoga)" },
+  skeletal_muscle_kg: { art: "muscle", color: "var(--cycling)" },
+  visceral_fat: { art: "tape", color: "var(--teal)" },
+  weight_kg: { art: "scale", color: "var(--running)" },
+};
 
 export const EXERCISE_CATEGORIES = [
   "Chest",

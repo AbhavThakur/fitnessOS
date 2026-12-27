@@ -1,6 +1,9 @@
 import React from "react";
 import { X } from "lucide-react";
 import { Modal } from "./Modal";
+import { Art } from "./Art";
+
+const PAINT = { scale: "var(--teal)", scan: "var(--custom)" };
 
 /** Picks what to log, then opens the form that already exists for it. */
 export function QuickLogDrawer({
@@ -11,12 +14,16 @@ export function QuickLogDrawer({
   onClose,
 }) {
   const options = [
-    { emoji: "🏋️", label: workoutLabel, run: onStartWorkout },
-    { emoji: "🏸", label: "Badminton", run: () => onLogActivity("badminton") },
-    { emoji: "🥾", label: "Trek", run: () => onLogActivity("trekking") },
-    { emoji: "🏃", label: "Run", run: () => onLogActivity("running") },
-    { emoji: "⚖️", label: "Weigh-in", run: () => onLogBody("weigh_in") },
-    { emoji: "📋", label: "Full body scan", run: () => onLogBody("full_scan") },
+    { art: "gym", label: workoutLabel, run: onStartWorkout },
+    {
+      art: "badminton",
+      label: "Badminton",
+      run: () => onLogActivity("badminton"),
+    },
+    { art: "trekking", label: "Trek", run: () => onLogActivity("trekking") },
+    { art: "running", label: "Run", run: () => onLogActivity("running") },
+    { art: "scale", label: "Weigh-in", run: () => onLogBody("weigh_in") },
+    { art: "scan", label: "Full body scan", run: () => onLogBody("full_scan") },
   ];
 
   return (
@@ -41,13 +48,14 @@ export function QuickLogDrawer({
             key={o.label}
             type="button"
             className="log-option"
+            style={{ "--sport": PAINT[o.art] || `var(--${o.art})` }}
             onClick={() => {
               onClose();
               o.run();
             }}
           >
             <span className="log-icon" aria-hidden="true">
-              {o.emoji}
+              <Art name={o.art} />
             </span>
             {o.label}
           </button>

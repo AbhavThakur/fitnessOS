@@ -1,6 +1,7 @@
 import React from "react";
 import { getActivityMeta } from "../data/defaults";
 import { formatDuration } from "../lib/metrics";
+import { Art } from "./Art";
 
 /** Seven columns, as tall as the time trained and painted in the colour of the sport. */
 export function WeekBoard({
@@ -66,7 +67,9 @@ export function WeekBoard({
                             flexGrow: Math.max(1, minutes),
                           }}
                         >
-                          <span className="day-emoji">{meta.emoji}</span>
+                          <span className="day-emoji">
+                            <Art name={meta.key} />
+                          </span>
                           {formatDuration(minutes * 60)}
                         </span>
                       );

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { PageBanner } from "./PageBanner";
+import { Athlete } from "./Athlete";
 import { EXERCISE_CATEGORIES } from "../data/defaults";
 import {
   suggestNextTarget,
@@ -30,6 +31,11 @@ const PLATES = [
   ["#2459b8", "#fff"],
   ["#f0b323", "#14213d"],
   ["#14734f", "#fff"],
+];
+
+// Full Body moves are left out, or one squat would light up the whole figure
+const musclesOf = (routine) => [
+  ...new Set((routine.exercises || []).map((e) => e.category)),
 ];
 
 export function TrainView({
@@ -558,10 +564,7 @@ export function TrainView({
       {effectiveSubTab === "splits" && (
         <div className="stack">
           <div className="row-between" style={{ flexWrap: "wrap" }}>
-            <p className="small muted">
-              Built for a realistic 3–4 day/week routine. Tap Start to log on
-              your phone.
-            </p>
+            <p>The painted muscles are the ones each workout trains.</p>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -588,38 +591,12 @@ export function TrainView({
                       {rt.subtitle || `${rt.exercises?.length || 0} exercises`}
                     </div>
                   </div>
-                  <div className="row" style={{ gap: 2 }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon-sm"
-                      onClick={() => {
-                        setEditingRoutineId(
-                          editingRoutineId === rt.id ? null : rt.id,
-                        );
-                        setNewRoutineTitle(rt.title);
-                        setNewRoutineSub(rt.subtitle || "");
-                      }}
-                      aria-label="Edit split"
-                    >
-                      <Edit3 size={14} />
-                    </button>
-                    {routines.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon-sm"
-                        onClick={() => onDeleteRoutine(rt)}
-                        aria-label="Delete split"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
+                  <div className="split-figure">
+                    <Athlete place="stand" muscles={musclesOf(rt)} />
                   </div>
                 </div>
 
                 <div className="split-body">
-                  {rt.schedule_tag && (
-                    <span className="small muted">{rt.schedule_tag}</span>
-                  )}
                   <ul className="split-list">
                     {(rt.exercises || []).slice(0, 6).map((e, n) => (
                       <li key={`${e.slug}-${n}`}>
@@ -638,13 +615,39 @@ export function TrainView({
                       </li>
                     )}
                   </ul>
-                  <button
-                    type="button"
-                    className={`btn ${rt.id === nextRoutine?.id && !activeDraft ? "btn-primary" : "btn-secondary"}`}
-                    onClick={() => onStartWorkout(rt)}
-                  >
-                    <Play size={15} fill="currentColor" /> Start {rt.title}
-                  </button>
+                  <div className="split-foot">
+                    <button
+                      type="button"
+                      className={`btn ${rt.id === nextRoutine?.id && !activeDraft ? "btn-primary" : "btn-secondary"}`}
+                      onClick={() => onStartWorkout(rt)}
+                    >
+                      <Play size={15} fill="currentColor" /> Start {rt.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon-sm"
+                      onClick={() => {
+                        setEditingRoutineId(
+                          editingRoutineId === rt.id ? null : rt.id,
+                        );
+                        setNewRoutineTitle(rt.title);
+                        setNewRoutineSub(rt.subtitle || "");
+                      }}
+                      aria-label={`Edit ${rt.title}`}
+                    >
+                      <Edit3 size={16} />
+                    </button>
+                    {routines.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon-sm"
+                        onClick={() => onDeleteRoutine(rt)}
+                        aria-label={`Delete ${rt.title}`}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}

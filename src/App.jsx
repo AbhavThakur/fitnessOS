@@ -833,7 +833,6 @@ export function App() {
             {
               key: payload.activity_type,
               label: payload.customTypeLabel,
-              emoji: "⚡",
               color: "#a78bfa",
               defaultUnit: "sessions",
               hasDistance: true,

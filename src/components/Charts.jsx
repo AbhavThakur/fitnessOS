@@ -53,7 +53,7 @@ export function DailyTrendChart({ points, color, name, format, isBar }) {
           <XAxis dataKey="label" {...axisProps} minTickGap={34} />
           <YAxis
             {...axisProps}
-            width={46}
+            width={isBar ? 58 : 46}
             tickCount={4}
             tickFormatter={format}
             domain={isBar ? [0, "auto"] : ["auto", "auto"]}
@@ -313,9 +313,9 @@ export function ConsistencyBarChart({ data }) {
                 key={idx}
                 fill={
                   entry.hit
-                    ? "var(--accent)"
+                    ? "var(--action)"
                     : entry.count > 0
-                      ? "var(--amber)"
+                      ? "var(--border-strong)"
                       : "var(--border)"
                 }
               />

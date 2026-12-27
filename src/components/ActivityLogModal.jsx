@@ -3,6 +3,7 @@ import { X, Upload } from "lucide-react";
 import { BUILT_IN_ACTIVITY_TYPES, getActivityMeta } from "../data/defaults";
 import { parseGpx, routeToSvgPoints } from "../lib/gpx";
 import { Modal } from "./Modal";
+import { ArtDot } from "./Art";
 
 function toLocalInputValue(iso) {
   const d = iso ? new Date(iso) : new Date();
@@ -177,7 +178,7 @@ export function ActivityLogModal({
               className={`chip ${activityType === t.key ? "active" : ""}`}
               onClick={() => setActivityType(t.key)}
             >
-              <span>{t.emoji}</span> {t.label}
+              <ArtDot name={t.key} color={t.color} /> {t.label}
             </button>
           ))}
           <button

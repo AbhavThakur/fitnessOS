@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { evaluateGoal, formatWeight } from "../lib/metrics";
 import { Segmented } from "./Segmented";
+import { BODY_LOOK } from "../data/defaults";
+import { ArtDot } from "./Art";
 
 const METRICS = [
   { key: "weight_kg", label: "Weight", unit: " kg", lowerBetter: true },
@@ -93,10 +95,15 @@ export function BodyGoalsCard({
               );
               const delta = deltas?.[m.key];
               const isGood = m.lowerBetter ? delta < 0 : delta > 0;
+              const pct = goal ? evaluateGoal(goal, goalContext).pct : 0;
+              const look = BODY_LOOK[m.key];
               return (
                 <div key={m.key} className="meter">
-                  <div className="row-between small">
-                    <span>{m.label}</span>
+                  <div className="row-between">
+                    <span className="row">
+                      <ArtDot name={look.art} color={look.color} />
+                      {m.label}
+                    </span>
                     <span>
                       <span className="meter-value">
                         {m.key === "weight_kg"
@@ -119,7 +126,7 @@ export function BodyGoalsCard({
                       )}
                     </span>
                   </div>
-                  {goal && <Bar pct={evaluateGoal(goal, goalContext).pct} />}
+                  {pct > 0 && <Bar pct={pct} color={look.color} />}
                 </div>
               );
             })}
