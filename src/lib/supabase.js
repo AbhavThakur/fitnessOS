@@ -578,11 +578,15 @@ export async function updateUserProfile(userId, patch) {
   return data;
 }
 
-/** Re-reads first, so a second device cannot wipe days it has not loaded yet. */
-export async function saveHabitDay(userId, dateKey, day) {
+/** Re-reads first and changes only what was tapped, so another device's ticks stay. */
+export async function saveHabitDay(userId, dateKey, changes) {
   const latest = await ensureUserSeeded({ id: userId });
+  const habits = latest?.daily_habits;
   return updateUserProfile(userId, {
-    daily_habits: { ...latest?.daily_habits, [dateKey]: day },
+    daily_habits: {
+      ...habits,
+      [dateKey]: { ...habits?.[dateKey], ...changes },
+    },
   });
 }
 

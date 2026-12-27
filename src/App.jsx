@@ -150,6 +150,7 @@ const openTab = (id, section = null) => {
 const SIDEBAR_KEY = "fitnessos_sidebar";
 
 const AUTO_SYNC_MS = 5 * 60000;
+const AWAY_MS = 30000;
 const LAST_BACKUP_KEY = "fitnessos_last_backup";
 const startedKey = (userId) => `fitnessos_started_${userId}`;
 const isBackFromGoogle = catchGoogleReturn();
@@ -363,6 +364,16 @@ export function App() {
         if (!auth.session) throw authErr || new Error("Please sign in again.");
         const existing = await ensureUserSeeded(user);
         if (!existing?.onboarding_completed) {
+          // To the database, an account deleted on another device looks brand new
+          const { error: userErr } = await getSupabase().auth.getUser();
+          if (userErr) {
+            if (isAuthRetryableFetchError(userErr)) throw userErr;
+            await getSupabase().auth.signOut({ scope: "local" });
+            await clearLocalAccount();
+            setData(EMPTY_STATE);
+            pushToast("Please sign in again.", "info");
+            return;
+          }
           setNeedsOnboarding(true);
           setHealth({ ok: true, checkedAt: Date.now() });
           return;
@@ -527,6 +538,20 @@ export function App() {
     };
   }, [loadedUserId, syncWatch]);
 
+  // What was changed on another device shows up on coming back to the app
+  useEffect(() => {
+    if (!loadedUserId) return undefined;
+    let hiddenAt = 0;
+    const reloadOnReturn = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > AWAY_MS)
+        refreshData({ id: loadedUserId });
+    };
+    document.addEventListener("visibilitychange", reloadOnReturn);
+    return () =>
+      document.removeEventListener("visibilitychange", reloadOnReturn);
+  }, [loadedUserId, refreshData]);
+
   // Offered once per person and device, and never in the middle of a workout
   const canPrompt = Boolean(installPromptEvent);
   const isTraining = Boolean(activeDraft);
@@ -675,7 +700,7 @@ export function App() {
         : prev.profile,
     }));
     try {
-      await saveHabitDay(session.user.id, dateKey, dayObj);
+      await saveHabitDay(session.user.id, dateKey, { [habitKey]: nextVal });
     } catch (err) {
       setData((prev) => ({
         ...prev,
@@ -1155,9 +1180,10 @@ export function App() {
     }
   };
 
-  const leaveAccount = async (scope, message) => {
+  // Signing out here must not sign out the person's other devices
+  const leaveAccount = async (message) => {
     const supabase = getSupabase();
-    await supabase?.auth.signOut({ scope });
+    await supabase?.auth.signOut({ scope: "local" });
     setActiveDraft(null);
     setData(EMPTY_STATE);
     setSession(null);
@@ -1167,7 +1193,7 @@ export function App() {
     pushToast(message, "info");
   };
 
-  const handleSignOut = () => leaveAccount("global", "Signed out.");
+  const handleSignOut = () => leaveAccount("Signed out.");
 
   const handleDeleteAccount = async () => {
     await deleteAccount();
