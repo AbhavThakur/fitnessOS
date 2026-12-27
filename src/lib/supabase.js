@@ -384,7 +384,8 @@ async function fetchAllRows(
 }
 
 const TELEMETRY_COLUMNS =
-  "id, wellness_date, recorded_at, resting_hr, hrv, sleep_score, sleep_total_min, ctl, atl";
+  "id, wellness_date, recorded_at, resting_hr, hrv, sleep_score, sleep_total_min, steps, ctl, atl";
+const TELEMETRY_DAYS = 125;
 
 /** What a watch sync can change. `recentOnly` skips activities older than its 60-day reach. */
 export async function fetchWatchData(userId, { recentOnly = false } = {}) {
@@ -397,7 +398,7 @@ export async function fetchWatchData(userId, { recentOnly = false } = {}) {
     fetchAllRows(userId, "watch_telemetry", {
       orderBy: "recorded_at",
       columns: TELEMETRY_COLUMNS,
-      since,
+      since: new Date(Date.now() - TELEMETRY_DAYS * 86400000).toISOString(),
     }),
   ]);
   return {

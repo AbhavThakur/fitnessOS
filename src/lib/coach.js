@@ -24,8 +24,9 @@ export function computeReadinessTheme({
   workoutSessions = [],
   weekSummary,
   signals = [],
+  now: at = new Date(),
 }) {
-  const now = Date.now();
+  const now = at.getTime();
   const offSignals = signals.filter((s) => s.status === "watch");
   const isStale =
     telemetry?.recorded_at &&
@@ -331,6 +332,8 @@ export function computeSignals({
       label,
       value: format(latest.value),
       normal: normal == null ? null : format(normal),
+      amount: latest.value,
+      usual: normal,
       isToday: latest.date === todayIsoKey(now),
       points,
       ...judge(latest.value, normal),
@@ -422,6 +425,8 @@ export function computeSignals({
       label: "Training, last 7 days",
       value: formatDuration(recent * 60),
       normal: usual ? formatDuration(usual * 60) : null,
+      amount: recent,
+      usual,
       isToday: true,
       points: [],
       ...(!usual
