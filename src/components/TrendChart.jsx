@@ -36,14 +36,14 @@ export function TrendChart({
   const tone = direction > 0 ? "good" : direction < 0 ? "bad" : "muted";
 
   return (
-    <section className="card card-stack">
+    <section className={`paint ${metric} card-stack`}>
       <div className="trend-head">
         <div>
-          <h3>Your trend</h3>
-          <div className="trend-value" style={{ marginTop: 8 }}>
+          <h2>Your trend</h2>
+          <div className="trend-value" style={{ marginTop: 10 }}>
             {trend.summary == null ? "–" : meta.format(trend.summary)}
           </div>
-          <div className="small muted">
+          <div>
             {meta.isTotal ? "in total" : "on average"}
             {trend.change != null && (
               <>
@@ -98,7 +98,7 @@ export function TrendChart({
         <Suspense fallback={<Skeleton height={220} />}>
           <DailyTrendChart
             points={trend.points}
-            color={meta.color}
+            color="var(--text)"
             name={meta.label}
             format={meta.format}
             isBar={Boolean(meta.isTotal)}

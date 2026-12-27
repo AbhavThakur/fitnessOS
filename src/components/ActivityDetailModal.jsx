@@ -109,8 +109,8 @@ export function ActivityDetailModal({
           <div
             className="icon-tile"
             style={{
-              background: `${meta.color}18`,
-              borderColor: `${meta.color}40`,
+              background: meta.color,
+              borderColor: "transparent",
             }}
           >
             {meta.emoji}

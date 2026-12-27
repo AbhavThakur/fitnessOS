@@ -96,7 +96,10 @@ export function DayScene({
             </g>
           ))}
         </svg>
-        <ul className="scene-pins" aria-label={isPast ? "Your body that day" : "Your body today"}>
+        <ul
+          className="scene-pins"
+          aria-label={isPast ? "Your body that day" : "Your body today"}
+        >
           {placed.map((p) => (
             <li
               key={p.spot}

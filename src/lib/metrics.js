@@ -628,22 +628,23 @@ export function buildWeekActivityGrid({
     start.setDate(weekStart.getDate() + i);
     const end = new Date(start.getTime() + DAY_MS);
     const types = new Set();
+    const minutesByType = {};
     let count = 0;
     let minutes = 0;
+    const add = (type, item) => {
+      const itemMinutes = (Number(item.duration_sec) || 0) / 60;
+      types.add(type);
+      minutesByType[type] = (minutesByType[type] || 0) + itemMinutes;
+      count += 1;
+      minutes += itemMinutes;
+    };
 
     for (const w of workoutSessions) {
-      if (isWithinRange(w.started_at, start, end)) {
-        types.add("gym");
-        count += 1;
-        minutes += (Number(w.duration_sec) || 0) / 60;
-      }
+      if (isWithinRange(w.started_at, start, end)) add("gym", w);
     }
     for (const a of activities) {
-      if (isWithinRange(a.started_at, start, end)) {
-        types.add(String(a.activity_type || "other").toLowerCase());
-        count += 1;
-        minutes += (Number(a.duration_sec) || 0) / 60;
-      }
+      if (isWithinRange(a.started_at, start, end))
+        add(String(a.activity_type || "other").toLowerCase(), a);
     }
 
     return {
@@ -654,6 +655,7 @@ export function buildWeekActivityGrid({
       isToday: start.toDateString() === todayStr,
       count,
       minutes: Math.round(minutes),
+      minutesByType,
       types: Array.from(types),
     };
   });

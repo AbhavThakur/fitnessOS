@@ -13,6 +13,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Segmented } from "./Segmented";
+import { PageBanner } from "./PageBanner";
 import { EXERCISE_CATEGORIES } from "../data/defaults";
 import {
   suggestNextTarget,
@@ -23,8 +24,17 @@ import {
 import { SmoothTrendChart } from "./Charts";
 import { Modal } from "./Modal";
 
+// Bumper plate colours, with the text that reads on each
+const PLATES = [
+  ["#c8342a", "#fff"],
+  ["#2459b8", "#fff"],
+  ["#f0b323", "#14213d"],
+  ["#14734f", "#fff"],
+];
+
 export function TrainView({
   routines,
+  nextRoutine,
   exercises,
   workoutSets,
   exerciseRecords,
@@ -210,33 +220,40 @@ export function TrainView({
 
   return (
     <div className="stack">
-      <div className="row-between" style={{ flexWrap: "wrap" }}>
-        <div>
-          <div className="eyebrow">Your gym plan</div>
-          <h1 style={{ marginTop: 2 }}>Workouts</h1>
-        </div>
+      <PageBanner
+        place="gym"
+        title="Workouts"
+        text={
+          activeDraft
+            ? `${activeDraft.title} is running.`
+            : nextRoutine
+              ? `Next up is ${nextRoutine.title}.`
+              : "Build your first split and start lifting."
+        }
+      />
+
+      <div className="page-tools">
+        <Segmented
+          label="Workout section"
+          options={[
+            activeDraft && {
+              key: "live",
+              label: `Live (${formatTimerClock(elapsedSec)})`,
+            },
+            { key: "splits", label: "Splits" },
+            { key: "progress", label: "Best lifts" },
+          ].filter(Boolean)}
+          value={effectiveSubTab}
+          onChange={setSubTab}
+        />
         <button
           type="button"
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary"
           onClick={() => onOpenPlateCalc(60)}
         >
-          <Calculator size={15} /> Plate Math
+          <Calculator size={16} /> Plate maths
         </button>
       </div>
-
-      <Segmented
-        label="Workout section"
-        options={[
-          activeDraft && {
-            key: "live",
-            label: `Live (${formatTimerClock(elapsedSec)})`,
-          },
-          { key: "splits", label: "Splits" },
-          { key: "progress", label: "Best lifts" },
-        ].filter(Boolean)}
-        value={effectiveSubTab}
-        onChange={setSubTab}
-      />
 
       {/* ── LIVE WORKOUT LOGGER ─────────────────────────────────────────── */}
       {effectiveSubTab === "live" && activeDraft && (
@@ -554,21 +571,20 @@ export function TrainView({
             </button>
           </div>
 
-          <div className="grid-2">
-            {routines.map((rt) => (
-              <div key={rt.id} className="card card-tight stack-sm">
-                <div
-                  className="row-between"
-                  style={{ alignItems: "flex-start" }}
-                >
+          <div className="split-grid">
+            {routines.map((rt, i) => (
+              <article
+                key={rt.id}
+                className="split"
+                style={{
+                  "--plate": PLATES[i % PLATES.length][0],
+                  "--on-plate": PLATES[i % PLATES.length][1],
+                }}
+              >
+                <div className="split-head">
                   <div style={{ minWidth: 0 }}>
-                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                      <h3>{rt.title}</h3>
-                      {rt.schedule_tag && (
-                        <span className="badge">{rt.schedule_tag}</span>
-                      )}
-                    </div>
-                    <div className="tiny muted" style={{ marginTop: 2 }}>
+                    <h2>{rt.title}</h2>
+                    <div>
                       {rt.subtitle || `${rt.exercises?.length || 0} exercises`}
                     </div>
                   </div>
@@ -600,39 +616,42 @@ export function TrainView({
                   </div>
                 </div>
 
-                <div className="tiny secondary" style={{ lineHeight: 1.55 }}>
-                  {(rt.exercises || [])
-                    .slice(0, 5)
-                    .map((e) => e.name)
-                    .join(" · ") || "No exercises yet"}
-                  {(rt.exercises?.length || 0) > 5
-                    ? ` +${rt.exercises.length - 5} more`
-                    : ""}
+                <div className="split-body">
+                  {rt.schedule_tag && (
+                    <span className="small muted">{rt.schedule_tag}</span>
+                  )}
+                  <ul className="split-list">
+                    {(rt.exercises || []).slice(0, 6).map((e, n) => (
+                      <li key={`${e.slug}-${n}`}>
+                        <span>{e.name}</span>
+                        <span>
+                          {e.default_sets} × {e.default_reps}
+                        </span>
+                      </li>
+                    ))}
+                    {(rt.exercises?.length || 0) === 0 && (
+                      <li className="muted">No exercises yet</li>
+                    )}
+                    {(rt.exercises?.length || 0) > 6 && (
+                      <li className="muted">
+                        and {rt.exercises.length - 6} more
+                      </li>
+                    )}
+                  </ul>
+                  <button
+                    type="button"
+                    className={`btn ${rt.id === nextRoutine?.id && !activeDraft ? "btn-primary" : "btn-secondary"}`}
+                    onClick={() => onStartWorkout(rt)}
+                  >
+                    <Play size={15} fill="currentColor" /> Start {rt.title}
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onStartWorkout(rt)}
-                >
-                  <Play size={14} fill="currentColor" /> Start {rt.title}
-                </button>
-              </div>
+              </article>
             ))}
 
             <button
               type="button"
-              className="card card-tight card-interactive"
-              style={{
-                borderStyle: "dashed",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                minHeight: 132,
-                background: "transparent",
-              }}
+              className="split-new"
               onClick={async () => {
                 const created = await onCreateRoutine({
                   title: "Custom Split",
@@ -648,13 +667,8 @@ export function TrainView({
                 }
               }}
             >
-              <Plus size={20} color="var(--accent)" />
-              <span
-                className="small"
-                style={{ color: "var(--accent)", fontWeight: 600 }}
-              >
-                New Split
-              </span>
+              <Plus size={24} />
+              New split
             </button>
           </div>
 

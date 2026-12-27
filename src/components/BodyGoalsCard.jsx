@@ -64,7 +64,7 @@ export function BodyGoalsCard({
   return (
     <section className="card card-stack">
       <div className="row-between">
-        <h3>Your progress</h3>
+        <h2>Your progress</h2>
         <button
           type="button"
           className="btn btn-ghost btn-sm"

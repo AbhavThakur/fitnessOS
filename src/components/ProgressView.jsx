@@ -4,9 +4,11 @@ import { getActivityMeta, BUILT_IN_ACTIVITY_TYPES } from "../data/defaults";
 import {
   formatDuration,
   groupEntriesByWeek,
+  isTrainingActivity,
   weeklyMinutesBySport,
 } from "../lib/metrics";
 import { computeConsistencyScore } from "../lib/coach";
+import { buildTrend } from "../lib/trends";
 import {
   SmoothTrendChart,
   ConsistencyBarChart,
@@ -16,6 +18,7 @@ import { ActivityCalendar } from "./ActivityCalendar";
 import { SessionRow } from "./SessionRow";
 import { BodySilhouette } from "./BodySilhouette";
 import { RecoveryPanel } from "./RecoveryPanel";
+import { PageBanner } from "./PageBanner";
 import { Segmented } from "./Segmented";
 
 const SECTIONS = [
@@ -69,6 +72,10 @@ export function ProgressView({
     })),
   ].sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
 
+  const trained = allEntries.filter(
+    (e) => e.kind === "gym" || isTrainingActivity(e.raw),
+  );
+
   const visibleEntries = allEntries.filter(
     (e) =>
       (filterType === "all" || e.type === filterType) &&
@@ -101,14 +108,10 @@ export function ProgressView({
   );
   const segmentalScan = scansAsc.findLast((s) => s.segmental);
   const metricMeta = {
-    weight_kg: { label: "Weight", unit: "kg", color: "var(--amber)" },
-    body_fat_pct: { label: "Body Fat %", unit: "%", color: "var(--sky)" },
-    skeletal_muscle_kg: {
-      label: "Skeletal Muscle",
-      unit: "kg",
-      color: "var(--accent)",
-    },
-    visceral_fat: { label: "Visceral Fat", unit: "", color: "var(--danger)" },
+    weight_kg: { label: "Weight", unit: "kg" },
+    body_fat_pct: { label: "Body fat", unit: "%" },
+    skeletal_muscle_kg: { label: "Muscle", unit: "kg" },
+    visceral_fat: { label: "Belly fat level", unit: "" },
   }[scanMetric];
 
   const scanPoints = scansAsc
@@ -151,39 +154,42 @@ export function ProgressView({
 
   return (
     <div className="stack">
-      <div className="row-between" style={{ flexWrap: "wrap" }}>
-        <div>
-          <div className="eyebrow">Everything you have done</div>
-          <h1 style={{ marginTop: 2 }}>Progress</h1>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenBodyScan("full_scan")}
-          >
-            <Scale size={14} /> + Scan
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenActivityLog("trekking")}
-          >
-            <Plus size={14} /> Log Activity
-          </button>
-        </div>
-      </div>
-
-      <Segmented
-        label="Progress section"
-        options={SECTIONS}
-        value={subTab}
-        onChange={setSubTab}
+      <PageBanner
+        place="trail"
+        title="Progress"
+        text={
+          trained.length > 0
+            ? `${trained.length} sessions and ${formatDuration(trained.reduce((sum, e) => sum + (Number(e.duration_sec) || 0), 0))} of training so far.`
+            : "Your first session starts the climb."
+        }
       />
+
+      <div className="page-tools">
+        <Segmented
+          label="Progress section"
+          options={SECTIONS}
+          value={subTab}
+          onChange={setSubTab}
+        />
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => onOpenBodyScan("full_scan")}
+        >
+          <Scale size={16} /> Body scan
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => onOpenActivityLog("trekking")}
+        >
+          <Plus size={16} /> Log activity
+        </button>
+      </div>
 
       {/* ── ACTIVITIES ──────────────────────────────────────────────────── */}
       {subTab === "activities" && (
-        <div className="stack">
+        <div className="log-layout">
           <ActivityCalendar
             entries={allEntries}
             customTypes={customTypes}
@@ -192,101 +198,103 @@ export function ProgressView({
             onSelectDay={setSelectedDay}
           />
 
-          <div className="quick-row">
-            {filterOptions.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                className={`chip ${filterType === opt.key ? "active" : ""}`}
-                onClick={() => setFilterType(opt.key)}
-              >
-                {opt.emoji ? `${opt.emoji} ` : ""}
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {visibleEntries.length === 0 ? (
-            <div className="empty-state">
-              <p className="small muted">No entries for this filter yet.</p>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  onOpenActivityLog(
-                    filterType === "all" || filterType === "gym"
-                      ? "badminton"
-                      : filterType,
-                  )
-                }
-              >
-                <Plus size={14} /> Log Activity
-              </button>
-            </div>
-          ) : (
-            <>
-              {weekGroups.slice(0, weeksShown).map((week) => (
-                <section key={week.key} className="stack-sm">
-                  <div className="row-between week-heading">
-                    <h3>{week.label}</h3>
-                    {week.main.length > 0 && (
-                      <span className="tiny muted">
-                        {week.main.length}{" "}
-                        {week.main.length === 1 ? "session" : "sessions"} •{" "}
-                        {formatDuration(week.minutes * 60)}
-                      </span>
-                    )}
-                  </div>
-                  {week.main.map((entry) => (
-                    <SessionRow
-                      key={entry.id}
-                      entry={entry}
-                      customTypes={customTypes}
-                      onOpen={onOpenDetail}
-                    />
-                  ))}
-                  {week.minor.length > 0 && (
-                    <details className="minor-entries">
-                      <summary>
-                        {week.minor.length} short{" "}
-                        {week.minor.length === 1
-                          ? "walk or ride"
-                          : "walks and rides"}
-                      </summary>
-                      <div className="stack-sm">
-                        {week.minor.map((entry) => (
-                          <SessionRow
-                            key={entry.id}
-                            entry={entry}
-                            customTypes={customTypes}
-                            onOpen={onOpenDetail}
-                          />
-                        ))}
-                      </div>
-                    </details>
-                  )}
-                </section>
+          <div className="stack">
+            <div className="quick-row">
+              {filterOptions.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  className={`chip ${filterType === opt.key ? "active" : ""}`}
+                  onClick={() => setFilterType(opt.key)}
+                >
+                  {opt.emoji ? `${opt.emoji} ` : ""}
+                  {opt.label}
+                </button>
               ))}
-              {weekGroups.length > weeksShown && (
+            </div>
+
+            {visibleEntries.length === 0 ? (
+              <div className="empty-state">
+                <p className="small muted">No entries for this filter yet.</p>
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setWeeksShown(weeksShown + 8)}
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    onOpenActivityLog(
+                      filterType === "all" || filterType === "gym"
+                        ? "badminton"
+                        : filterType,
+                    )
+                  }
                 >
-                  Show older weeks
+                  <Plus size={14} /> Log Activity
                 </button>
-              )}
-            </>
-          )}
+              </div>
+            ) : (
+              <>
+                {weekGroups.slice(0, weeksShown).map((week) => (
+                  <section key={week.key} className="stack-sm">
+                    <div className="row-between week-heading">
+                      <h2>{week.label}</h2>
+                      {week.main.length > 0 && (
+                        <span className="tiny muted">
+                          {week.main.length}{" "}
+                          {week.main.length === 1 ? "session" : "sessions"} •{" "}
+                          {formatDuration(week.minutes * 60)}
+                        </span>
+                      )}
+                    </div>
+                    {week.main.map((entry) => (
+                      <SessionRow
+                        key={entry.id}
+                        entry={entry}
+                        customTypes={customTypes}
+                        onOpen={onOpenDetail}
+                      />
+                    ))}
+                    {week.minor.length > 0 && (
+                      <details className="minor-entries">
+                        <summary>
+                          {week.minor.length} short{" "}
+                          {week.minor.length === 1
+                            ? "walk or ride"
+                            : "walks and rides"}
+                        </summary>
+                        <div className="stack-sm">
+                          {week.minor.map((entry) => (
+                            <SessionRow
+                              key={entry.id}
+                              entry={entry}
+                              customTypes={customTypes}
+                              onOpen={onOpenDetail}
+                            />
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </section>
+                ))}
+                {weekGroups.length > weeksShown && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setWeeksShown(weeksShown + 8)}
+                  >
+                    Show older weeks
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
 
       {/* ── BODY COMPOSITION ────────────────────────────────────────────── */}
       {subTab === "body" && (
         <div className="stack">
-          <div className="card stack-sm">
+          <div className="paint fitness card-stack">
             <div className="row-between" style={{ flexWrap: "wrap" }}>
-              <h3>{metricMeta.label} Trend</h3>
+              <h2>{metricMeta.label}</h2>
               <div className="row-wrap">
                 {[
                   "body_fat_pct",
@@ -301,28 +309,35 @@ export function ProgressView({
                     onClick={() => setScanMetric(k)}
                   >
                     {k === "body_fat_pct"
-                      ? "BF%"
+                      ? "Body fat"
                       : k === "skeletal_muscle_kg"
                         ? "Muscle"
                         : k === "weight_kg"
                           ? "Weight"
-                          : "Visceral"}
+                          : "Belly fat"}
                   </button>
                 ))}
               </div>
             </div>
 
-            <SmoothTrendChart
-              data={scanPoints}
-              unit={metricMeta.unit}
-              color={metricMeta.color}
-              emptyText="Log a body scan to plot this trend."
-            />
-            {scanPoints.length === 1 && (
-              <div className="tiny muted" style={{ textAlign: "center" }}>
-                Baseline recorded — log your next check-in to unlock the trend
-                line &amp; delta.
+            {scanPoints.length === 1 ? (
+              <div>
+                <div className="trend-value">
+                  {scanPoints[0].value}
+                  {metricMeta.unit === "%" ? "%" : ` ${metricMeta.unit}`}
+                </div>
+                <p style={{ marginTop: 8 }}>
+                  One measurement, from {scanPoints[0].label}. Add the next one
+                  and a line starts here.
+                </p>
               </div>
+            ) : (
+              <SmoothTrendChart
+                data={scanPoints}
+                unit={metricMeta.unit}
+                color="var(--text)"
+                emptyText="Log a body scan to start this line."
+              />
             )}
           </div>
 
@@ -330,9 +345,9 @@ export function ProgressView({
             <div className="card stack-sm">
               <div className="row-between">
                 <div>
-                  <h3>Body map</h3>
-                  <div className="tiny muted">
-                    Tap any zone to inspect muscle vs. fat balance
+                  <h2>Body map</h2>
+                  <div className="small muted">
+                    Tap a part to see its muscle and fat
                   </div>
                 </div>
                 <span className="tiny muted mono">
@@ -345,7 +360,7 @@ export function ProgressView({
 
           <div className="card stack-sm">
             <div className="row-between">
-              <h3>Scan &amp; Weigh-in History</h3>
+              <h2>Your scans and weigh-ins</h2>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -369,12 +384,12 @@ export function ProgressView({
                     <div className="small" style={{ fontWeight: 700 }}>
                       <span className="mono">{s.weight_kg} kg</span>
                       {s.body_fat_pct != null && (
-                        <span className="muted"> • {s.body_fat_pct}% BF</span>
+                        <span className="muted"> {s.body_fat_pct}% fat</span>
                       )}
                       {s.skeletal_muscle_kg != null && (
                         <span className="muted">
                           {" "}
-                          • {s.skeletal_muscle_kg} kg SMM
+                          {s.skeletal_muscle_kg} kg muscle
                         </span>
                       )}
                     </div>
@@ -406,12 +421,23 @@ export function ProgressView({
       )}
 
       {subTab === "recovery" && (
-        <RecoveryPanel signals={signals} telemetry={telemetry} />
+        <RecoveryPanel
+          signals={signals}
+          telemetry={telemetry}
+          trainingDays={
+            buildTrend({
+              metric: "training",
+              days: 30,
+              workoutSessions,
+              activities,
+            }).points
+          }
+        />
       )}
 
       {/* ── ANALYTICS ───────────────────────────────────────────────────── */}
       {subTab === "analytics" && (
-        <div className="stack">
+        <div className="two-up">
           {sportSeries.length > 0 && (
             <div className="card stack-sm">
               <div>

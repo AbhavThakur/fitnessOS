@@ -70,7 +70,7 @@ import {
   todayIsoKey,
 } from "./lib/coach";
 import { countWeekStreak } from "./lib/trends";
-import { applyTheme, loadTheme } from "./lib/theme";
+import { applyTheme, loadTheme, saveTheme } from "./lib/theme";
 import { parseBackup } from "./lib/backup";
 import {
   clearLocalAccount,
@@ -85,6 +85,7 @@ import { Overview } from "./components/Overview";
 import { TopBar } from "./components/TopBar";
 import { QuickLogDrawer } from "./components/QuickLogDrawer";
 import { ScreenSkeleton } from "./components/Skeleton";
+import { WelcomePage } from "./components/WelcomePage";
 import { ToastStack, ConfirmModal } from "./components/Toast";
 
 const SCREENS = {
@@ -173,6 +174,16 @@ export function App() {
 
   const [theme, setTheme] = useState(loadTheme);
   useEffect(() => applyTheme(theme), [theme]);
+  // The page goes dark in the evening by itself, unless a theme was picked
+  useEffect(() => {
+    const timer = setInterval(() => setTheme(loadTheme()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    saveTheme(next);
+    setTheme(next);
+  };
   const [collapsed, setCollapsed] = useState(
     () =>
       (localStorage.getItem(SIDEBAR_KEY) ||
@@ -1077,9 +1088,9 @@ export function App() {
   // ── Render Gates ───────────────────────────────────────────────────────
   if (!authReady) {
     return (
-      <div className="auth-page">
-        <div className="small muted">Loading fitnessOS…</div>
-      </div>
+      <WelcomePage>
+        <strong style={{ color: "var(--air-ink)" }}>Opening fitnessOS…</strong>
+      </WelcomePage>
     );
   }
 
@@ -1191,7 +1202,7 @@ export function App() {
             onToday={() => setDay(null)}
             weekStreak={weekStreak}
             theme={theme}
-            onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onToggleTheme={toggleTheme}
             syncLabel={syncLabel}
             syncing={syncing}
             onSync={() => syncWatch({ manual: true })}
@@ -1266,6 +1277,7 @@ export function App() {
                       <TrainView
                         key={activeDraft?.started_at || "idle"}
                         routines={data.routines}
+                        nextRoutine={nextRoutine}
                         exercises={data.exercises}
                         workoutSets={data.workoutSets}
                         exerciseRecords={exerciseRecords}

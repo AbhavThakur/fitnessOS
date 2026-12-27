@@ -79,8 +79,8 @@ export function ActivityCalendar({
               style={
                 colors.length > 0
                   ? {
-                      background: `linear-gradient(135deg, ${colors[0]}, ${colors[1] || colors[0]})`,
-                      color: "#07090e",
+                      background: `linear-gradient(135deg, ${colors[0]} 50%, ${colors[1] || colors[0]} 50%)`,
+                      color: "var(--on-sport)",
                     }
                   : undefined
               }

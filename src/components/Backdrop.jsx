@@ -57,7 +57,7 @@ function Camp() {
   );
 }
 
-function Trail() {
+function Trail({ wide }) {
   return (
     <>
       <path
@@ -81,7 +81,11 @@ function Trail() {
         fill="var(--near)"
       />
       <path
-        d="M640 96q12 -12 22 0q10 -12 22 0M700 128q9 -9 17 0q8 -9 17 0"
+        d={
+          wide
+            ? ""
+            : "M640 96q12 -12 22 0q10 -12 22 0M700 128q9 -9 17 0q8 -9 17 0"
+        }
         stroke="var(--air-ink)"
         strokeWidth="4"
         fill="none"
@@ -91,7 +95,7 @@ function Trail() {
   );
 }
 
-function Court() {
+function Court({ wide, mirrored }) {
   return (
     <>
       <path
@@ -102,7 +106,7 @@ function Court() {
         d="M0 420V356Q110 318 210 352Q330 312 450 356Q580 322 700 354Q830 314 950 354Q1080 322 1200 352V420Z"
         fill="var(--near)"
       />
-      {[626, 1130].map((x) => (
+      {(mirrored ? [] : wide ? [1130] : [626, 1130]).map((x) => (
         <g key={x}>
           <rect x={x - 4} y="112" width="8" height="308" fill="#2a3448" />
           <rect
@@ -134,7 +138,7 @@ function Court() {
   );
 }
 
-function Gym() {
+function Gym({ wide }) {
   return (
     <>
       <path
@@ -153,9 +157,11 @@ function Gym() {
       />
       <rect x="0" y="376" width="1200" height="44" fill="var(--wall-shade)" />
       <g fill="none" stroke="#1b2333" strokeWidth="13">
-        <path d="M690 420V84H974V420" />
+        <path d={wide ? "" : "M690 420V84H974V420"} />
       </g>
-      <rect x="684" y="76" width="296" height="16" rx="4" fill="#d9372c" />
+      {!wide && (
+        <rect x="684" y="76" width="296" height="16" rx="4" fill="#d9372c" />
+      )}
       <g fill="#1b2333">
         <rect x="60" y="330" width="250" height="10" />
         <rect x="60" y="384" width="250" height="10" />
@@ -185,16 +191,22 @@ function Gym() {
 
 const PLACES = { camp: Camp, trail: Trail, court: Court, gym: Gym };
 
-export function Backdrop({ place }) {
+/** `wide` mirrors the land to the left and drops what would sit behind the page's top bar. */
+export function Backdrop({ place, wide }) {
   const Place = PLACES[place];
   return (
     <svg
       className="scene-back"
-      viewBox="0 0 1200 420"
-      preserveAspectRatio="xMidYMax slice"
+      viewBox={wide ? "-1000 0 2200 420" : "0 0 1200 420"}
+      preserveAspectRatio={`${wide ? "xMaxYMax" : "xMidYMax"} slice`}
       aria-hidden="true"
     >
-      <Place />
+      {wide && (
+        <g transform="scale(-1 1)">
+          <Place wide mirrored />
+        </g>
+      )}
+      <Place wide={wide} />
     </svg>
   );
 }

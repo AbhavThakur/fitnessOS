@@ -8,7 +8,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "gym",
     label: "Gym",
     emoji: "🏋️",
-    color: "#f5b82e",
+    color: "var(--gym)",
     defaultUnit: "sessions",
     hasDistance: false,
     hasElevation: false,
@@ -17,7 +17,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "badminton",
     label: "Badminton",
     emoji: "🏸",
-    color: "#22c55e",
+    color: "var(--badminton)",
     defaultUnit: "sessions",
     hasDistance: false,
     hasElevation: false,
@@ -26,7 +26,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "trekking",
     label: "Trekking",
     emoji: "🥾",
-    color: "#14b8a6",
+    color: "var(--trekking)",
     defaultUnit: "treks",
     hasDistance: true,
     hasElevation: true,
@@ -35,7 +35,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "running",
     label: "Running",
     emoji: "🏃",
-    color: "#38bdf8",
+    color: "var(--running)",
     defaultUnit: "km",
     hasDistance: true,
     hasElevation: false,
@@ -44,7 +44,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "walking",
     label: "Walking",
     emoji: "🚶",
-    color: "#94a3b8",
+    color: "var(--walking)",
     defaultUnit: "km",
     hasDistance: true,
     hasElevation: false,
@@ -53,7 +53,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "cycling",
     label: "Cycling",
     emoji: "🚴",
-    color: "#a78bfa",
+    color: "var(--cycling)",
     defaultUnit: "km",
     hasDistance: true,
     hasElevation: true,
@@ -62,7 +62,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "swimming",
     label: "Swimming",
     emoji: "🏊",
-    color: "#06b6d4",
+    color: "var(--swimming)",
     defaultUnit: "sessions",
     hasDistance: true,
     hasElevation: false,
@@ -71,7 +71,7 @@ export const BUILT_IN_ACTIVITY_TYPES = [
     key: "yoga",
     label: "Yoga / Mobility",
     emoji: "🧘",
-    color: "#f472b6",
+    color: "var(--yoga)",
     defaultUnit: "sessions",
     hasDistance: false,
     hasElevation: false,
@@ -80,10 +80,11 @@ export const BUILT_IN_ACTIVITY_TYPES = [
 
 export function getActivityMeta(activityType, customTypes = []) {
   const key = String(activityType || "").toLowerCase();
-  const match =
-    BUILT_IN_ACTIVITY_TYPES.find((t) => t.key === key) ||
-    (customTypes || []).find((t) => t.key === key);
-  if (match) return match;
+  const builtIn = BUILT_IN_ACTIVITY_TYPES.find((t) => t.key === key);
+  if (builtIn) return builtIn;
+  const custom = (customTypes || []).find((t) => t.key === key);
+  // Saved custom types carry a fixed colour that is unreadable in one of the themes
+  if (custom) return { ...custom, color: "var(--custom)" };
   const label = key
     ? key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
     : "Activity";
@@ -91,19 +92,12 @@ export function getActivityMeta(activityType, customTypes = []) {
     key: key || "other",
     label,
     emoji: "⚡",
-    color: "#94a3b8",
+    color: "var(--walking)",
     defaultUnit: "sessions",
     hasDistance: true,
     hasElevation: false,
   };
 }
-
-export const SIGNAL_COLORS = {
-  good: "var(--accent)",
-  ok: "var(--sky)",
-  watch: "var(--amber)",
-  learning: "var(--text-muted)",
-};
 
 export const EXERCISE_CATEGORIES = [
   "Chest",

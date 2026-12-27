@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, ArrowRight, ArrowLeft, Sparkles } from "lucide-react";
 import { BASELINE_BODY_SCAN } from "../data/defaults";
+import { WelcomePage } from "./WelcomePage";
 
 export function OnboardingWizard({ user, onComplete }) {
   const defaultName =
@@ -67,7 +68,7 @@ export function OnboardingWizard({ user, onComplete }) {
   };
 
   return (
-    <div className="auth-page">
+    <WelcomePage>
       <div className="auth-card stack" style={{ maxWidth: 480 }}>
         <div className="row-between">
           <div className="row" style={{ gap: 10 }}>
@@ -447,6 +448,6 @@ export function OnboardingWizard({ user, onComplete }) {
           )}
         </div>
       </div>
-    </div>
+    </WelcomePage>
   );
 }

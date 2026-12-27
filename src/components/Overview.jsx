@@ -35,9 +35,10 @@ import {
   recentMuscles,
 } from "../lib/scene";
 import { DayScene } from "./DayScene";
-import { MetricRingCard } from "./MetricRingCard";
+import { WeekBoard } from "./WeekBoard";
+import { Targets } from "./Targets";
+import { DayCard } from "./DayCard";
 import { TrendChart } from "./TrendChart";
-import { WeeklyStreak } from "./WeeklyStreak";
 import { BodyGoalsCard } from "./BodyGoalsCard";
 import { SessionRow } from "./SessionRow";
 
@@ -50,7 +51,6 @@ const CoachSheet = lazy(() =>
 
 // Two 90-day periods, so the longest range can be compared with the one before
 const SCORE_DAYS = 180;
-const RING_COLORS = ["var(--accent)", "var(--sky)", "var(--amber)"];
 const ACTIVE_MINUTES = 30;
 const SLEEP_MINUTES = 420;
 
@@ -202,19 +202,26 @@ export function Overview({
   });
 
   // ── Targets ──
-  const rings = activeGoals
+  const targets = activeGoals
     .filter((g) => g.category === "activity")
     .slice(0, 3)
-    .map((g, i) => {
+    .map((g) => {
       const { current, pct } = evaluateGoal(g, goalContext);
+      const { label, emoji, color } = getActivityMeta(
+        g.activity_type,
+        customTypes,
+      );
       const isCount = g.metric === "sessions";
       return {
         key: g.id,
-        label: getActivityMeta(g.activity_type, customTypes).label,
-        period: g.period === "monthly" ? "this month" : "this week",
+        label: isCount ? label : `${label} ${g.unit}`,
+        emoji,
+        color,
+        isCount,
+        current,
+        target: Number(g.target_value),
         pct,
-        color: RING_COLORS[i],
-        value: `${current}/${Number(g.target_value)}${isCount ? "" : ` ${g.unit}`}`,
+        period: g.period === "monthly" ? "this month" : "this week",
       };
     });
 
@@ -307,7 +314,7 @@ export function Overview({
     : feed.slice(0, 4);
 
   return (
-    <div className="stack">
+    <div className="stack overview">
       <DayScene
         key={dayKey}
         place={day ? placeForDay(sessionsOn(day)) : placeForPlan(plan.kind)}
@@ -359,54 +366,61 @@ export function Overview({
         </div>
       )}
 
+      <WeekBoard
+        weekGrid={buildWeekActivityGrid({
+          workoutSessions,
+          activities,
+          now: viewDate,
+          weekStartsOn,
+        })}
+        selectedKey={day}
+        todayKey={todayKey}
+        onSelectDay={onSelectDay}
+        review={review}
+        customTypes={customTypes}
+      />
+
+      <Targets
+        targets={targets}
+        consistency={consistency}
+        weekStreak={weekStreak}
+        onAddGoal={() => onNavigate("goals")}
+      />
+
       <div className="bento bento-even">
-        <MetricRingCard
-          rings={rings}
-          meters={meters}
+        <DayCard
           dayLabel={dayLabel}
+          meters={meters}
           habits={profile?.daily_habits?.[dayKey] || {}}
           onToggleHabit={(key, next) => onToggleHabit(dayKey, key, next)}
-          onAddGoal={() => onNavigate("goals")}
         />
-        <WeeklyStreak
-          weekGrid={buildWeekActivityGrid({
-            workoutSessions,
-            activities,
-            now: viewDate,
-            weekStartsOn,
-          })}
-          selectedKey={dayKey}
-          todayKey={todayKey}
-          onSelectDay={onSelectDay}
-          consistency={consistency}
-          weekStreak={weekStreak}
-          review={review}
-          customTypes={customTypes}
-        />
-      </div>
-
-      <div className="insight-row">
-        {recaps.map(({ period, recap }) => (
-          <button
-            key={period}
-            type="button"
-            className="insight-tile"
-            onClick={() => setOpenRecap({ period, recap })}
-          >
-            <span>
-              <span className="tiny muted">{recap.title} recap</span>
-              <span className="insight-title">{recap.slides[0].value}</span>
-            </span>
-            <ArrowUpRight size={18} />
-          </button>
-        ))}
-        <div className="insight-tile insight-coach">
-          <span className="coach-orb" aria-hidden="true">
-            <Sparkles size={18} />
-          </span>
-          <div className="stack-sm" style={{ minWidth: 0 }}>
-            <span className="small">Ask about your numbers</span>
-            <div className="quick-row">
+        <div className="card-stack">
+          {recaps.length > 0 && (
+            <div className="poster-row">
+              {recaps.map(({ period, recap }) => (
+                <button
+                  key={period}
+                  type="button"
+                  className="paint ink poster"
+                  onClick={() => setOpenRecap({ period, recap })}
+                >
+                  <ArrowUpRight size={22} />
+                  <strong>{recap.slides[1].value}</strong>
+                  <span>
+                    {recap.title}, {recap.slides[0].value}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <section className="card coach-ask">
+            <div className="row">
+              <span className="coach-orb" aria-hidden="true">
+                <Sparkles size={18} />
+              </span>
+              <h2>Ask your coach</h2>
+            </div>
+            <div className="row-wrap">
               {COACH_QUESTIONS.map((q) => (
                 <button
                   key={q.key}
@@ -418,7 +432,7 @@ export function Overview({
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
@@ -445,7 +459,7 @@ export function Overview({
         />
         <section className="card card-stack">
           <div className="row-between">
-            <h3>{day ? dayLabel : "Recent activity"}</h3>
+            <h2>{day ? dayLabel : "Recent activity"}</h2>
             <button
               type="button"
               className="btn btn-ghost btn-sm"

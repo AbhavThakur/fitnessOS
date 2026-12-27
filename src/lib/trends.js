@@ -10,20 +10,17 @@ import {
 export const TREND_METRICS = {
   readiness: {
     label: "Readiness",
-    color: "var(--accent)",
     format: (v) => String(Math.round(v)),
     better: 1,
   },
   sleep: {
     label: "Sleep",
     field: "sleep_total_min",
-    color: "var(--sky)",
     format: (v) => formatDuration(v * 60),
     better: 1,
   },
   training: {
     label: "Training",
-    color: "var(--amber)",
     format: (v) => formatDuration(v * 60),
     better: 0,
     isTotal: true,
@@ -31,7 +28,6 @@ export const TREND_METRICS = {
   rhr: {
     label: "Resting pulse",
     field: "resting_hr",
-    color: "var(--danger)",
     format: (v) => `${Math.round(v)} bpm`,
     better: -1,
   },

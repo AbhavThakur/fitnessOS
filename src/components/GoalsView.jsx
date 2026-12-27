@@ -18,7 +18,8 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { Segmented } from "./Segmented";
-import { BUILT_IN_ACTIVITY_TYPES } from "../data/defaults";
+import { PageBanner } from "./PageBanner";
+import { BUILT_IN_ACTIVITY_TYPES, getActivityMeta } from "../data/defaults";
 import { evaluateGoal } from "../lib/metrics";
 import {
   getEdgeFunctionUrl,
@@ -230,100 +231,106 @@ export function GoalsView({
     }
   };
 
+  const goalContext = {
+    weekSummary,
+    monthSummary,
+    latestBodyScan,
+    exerciseRecords,
+  };
+  const activeGoals = goals.filter((g) => g.status === "active");
+
   return (
     <div className="stack">
-      <div className="row-between" style={{ flexWrap: "wrap" }}>
-        <div>
-          <div className="eyebrow">What you are aiming for</div>
-          <h1 style={{ marginTop: 2 }}>Goals &amp; Settings</h1>
-        </div>
+      <PageBanner
+        place={subTab === "goals" ? "court" : "camp"}
+        title={subTab === "goals" ? "Goals" : "Settings"}
+        text={
+          subTab === "settings"
+            ? "Your profile, your watch and your backups."
+            : activeGoals.length > 0
+              ? `${activeGoals.filter((g) => evaluateGoal(g, goalContext).met).length} of ${activeGoals.length} goals reached.`
+              : "Pick one thing to aim for."
+        }
+      />
+
+      <div className="page-tools">
+        <Segmented
+          label="Goals or settings"
+          options={[
+            { key: "goals", label: `Goals (${goals.length})` },
+            { key: "settings", label: "Settings & sync" },
+          ]}
+          value={subTab}
+          onChange={setSubTab}
+        />
         {subTab === "goals" && (
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary"
             onClick={() => {
               setEditingGoal(null);
               setGoalModalOpen(true);
             }}
           >
-            <Plus size={15} /> New Goal
+            <Plus size={16} /> New goal
           </button>
         )}
       </div>
 
-      <Segmented
-        label="Goals or settings"
-        options={[
-          { key: "goals", label: `Goals (${goals.length})` },
-          { key: "settings", label: "Settings & sync" },
-        ]}
-        value={subTab}
-        onChange={setSubTab}
-      />
-
       {/* ── CUSTOM GOALS ENGINE ─────────────────────────────────────────── */}
       {subTab === "goals" && (
-        <div className="stack-sm">
+        <div className={goals.length > 0 ? "goal-list" : ""}>
           {goals.length === 0 ? (
             <div className="empty-state">
-              <p className="small muted">
-                No goals yet — create weekly activity quotas, body-comp targets,
-                or strength PR goals.
+              <p>
+                No goals yet. Aim for a number of sessions a week, a body weight
+                or a lift.
               </p>
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary"
                 onClick={() => {
                   setEditingGoal(null);
                   setGoalModalOpen(true);
                 }}
               >
-                <Plus size={14} /> Add Goal
+                <Plus size={16} /> New goal
               </button>
             </div>
           ) : (
             goals.map((g) => {
-              const ev = evaluateGoal(g, {
-                weekSummary,
-                monthSummary,
-                latestBodyScan,
-                exerciseRecords,
-              });
+              const ev = evaluateGoal(g, goalContext);
               const paused = g.status === "paused";
+              const sport =
+                g.category === "activity"
+                  ? getActivityMeta(
+                      g.activity_type,
+                      profile?.custom_activity_types,
+                    )
+                  : null;
 
               return (
-                <div
+                <article
                   key={g.id}
-                  className="card card-tight stack-sm"
-                  style={{ opacity: paused ? 0.6 : 1 }}
+                  className={`card goal ${paused ? "paused" : ""}`}
                 >
-                  <div className="row-between">
+                  <div
+                    className="row-between"
+                    style={{ alignItems: "flex-start" }}
+                  >
                     <div style={{ minWidth: 0 }}>
-                      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                        <span style={{ fontWeight: 700 }}>{g.title}</span>
-                        <span
-                          className={`badge ${ev.met ? "badge-success" : ""}`}
-                        >
-                          {paused
-                            ? "Paused"
-                            : ev.met
-                              ? "Hit"
-                              : g.period === "target_date"
-                                ? "Target"
-                                : g.period}
-                        </span>
-                      </div>
-                      <div className="tiny muted" style={{ marginTop: 3 }}>
-                        Current:{" "}
-                        <span className="mono">
-                          {ev.current != null ? ev.current : "—"}
-                        </span>{" "}
-                        • Goal:{" "}
-                        <span className="mono">
-                          {g.direction === "at_most" ? "≤" : "≥"}{" "}
-                          {g.target_value} {g.unit}
-                        </span>
-                        {g.target_date ? ` • By ${g.target_date}` : ""}
+                      <h3>
+                        {sport ? `${sport.emoji}\u2002` : ""}
+                        {g.title}
+                      </h3>
+                      <div className="small muted" style={{ marginTop: 3 }}>
+                        {paused
+                          ? "Paused"
+                          : ev.met
+                            ? "Reached"
+                            : g.target_date
+                              ? `By ${new Date(`${g.target_date}T12:00`).toLocaleDateString()}`
+                              : ev.periodLabel || "No end date"}
                       </div>
                     </div>
 
@@ -362,17 +369,25 @@ export function GoalsView({
                     </div>
                   </div>
 
+                  <div className="goal-value">
+                    {ev.current ?? "–"}
+                    <span>
+                      {" "}
+                      {g.direction === "at_most" ? "down to" : "of"}{" "}
+                      {Number(g.target_value)} {g.unit}
+                    </span>
+                  </div>
                   <div className="progress-track">
                     <div
                       className="progress-fill"
                       style={{
                         width: `${ev.pct}%`,
-                        background: ev.met ? "var(--accent)" : "var(--sky)",
+                        background: sport?.color || "var(--sky)",
                       }}
                     />
                   </div>
-                  {g.notes && <div className="tiny muted">{g.notes}</div>}
-                </div>
+                  {g.notes && <div className="small muted">{g.notes}</div>}
+                </article>
               );
             })
           )}

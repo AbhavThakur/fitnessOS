@@ -40,7 +40,8 @@
   --lamp: #ffe9a8;
 }
 
-.scene {
+.scene,
+.auth-page {
   --night: #101b3d;
   --far: color-mix(in oklab, var(--far-base), var(--night) var(--dusk));
   --far-shade: color-mix(in oklab, var(--far), var(--night) 22%);
@@ -50,6 +51,9 @@
   --snow: color-mix(in oklab, #ffffff, var(--night) calc(var(--dusk) * 0.45));
   --wall: color-mix(in oklab, #c9d3de, var(--night) var(--dusk));
   --wall-shade: color-mix(in oklab, #9fadbd, var(--night) var(--dusk));
+}
+
+.scene {
   --horizon: 392px;
   --arc-top: 128px;
   --arc-drop: 166px;
@@ -67,7 +71,7 @@
   font-family: "Archivo", var(--font-body);
 }
 
-.scene[data-place="camp"] {
+[data-place="camp"] {
   --far-base: #7fa6b8;
   --mid-base: #4d8577;
   --near-base: #235446;
@@ -417,9 +421,45 @@
   color: var(--air-ink);
 }
 
-.main-content:has(.scene) .topbar :is(.badge, .btn-primary) {
+.main-content:has(.scene) .topbar .badge {
   background: var(--air-ink);
   color: var(--air-top);
+}
+
+/* ── The shorter banner on the other tabs ────────────────────────────── */
+
+.page-banner.scene {
+  --horizon: 252px;
+
+  height: 368px;
+}
+
+.page-banner.scene .scene-stage {
+  right: 11%;
+  bottom: 14px;
+  width: 236px;
+}
+
+.page-banner.scene[data-place="court"] .scene-stage {
+  width: 196px;
+}
+
+.page-banner.scene .scene-words {
+  bottom: 24px;
+}
+
+.page-banner.scene .scene-words h1 {
+  font-size: 3.4rem;
+}
+
+.page-banner.scene .scene-words p {
+  margin-top: 6px;
+  font-size: 17px;
+}
+
+.page-banner.scene .scene-fire {
+  top: calc(var(--horizon) + 22px);
+  width: 76px;
 }
 
 @media (min-width: 1700px) {
@@ -513,5 +553,51 @@
   .scene {
     width: 100vw;
     margin: -128px calc(50% - 50vw) 0;
+  }
+
+  .page-banner.scene {
+    margin-top: -76px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .page-banner.scene {
+    --horizon: 218px;
+
+    display: block;
+    height: 322px;
+    padding: 0;
+  }
+
+  .page-banner.scene .scene-back {
+    left: 0;
+    width: 100%;
+  }
+
+  .page-banner.scene .scene-stage {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    width: 172px;
+  }
+
+  .page-banner.scene[data-place="court"] .scene-stage {
+    right: 26px;
+    width: 150px;
+  }
+
+  .page-banner.scene .scene-words {
+    position: absolute;
+    bottom: 18px;
+    width: 56%;
+    margin: 0;
+  }
+
+  .page-banner.scene .scene-words h1 {
+    font-size: 2.5rem;
+  }
+
+  .page-banner.scene .scene-words p {
+    font-size: 14.5px;
   }
 }

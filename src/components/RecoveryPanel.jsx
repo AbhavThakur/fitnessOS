@@ -1,7 +1,7 @@
 import React from "react";
-import { SIGNAL_COLORS } from "../data/defaults";
 import { computeFitness } from "../lib/coach";
-import { FitnessChart, SmoothTrendChart } from "./Charts";
+import { formatDuration } from "../lib/metrics";
+import { DailyTrendChart, FitnessChart, SmoothTrendChart } from "./Charts";
 
 const STATUS_LABELS = {
   good: "Good",
@@ -18,7 +18,7 @@ const HELP = {
     "Big jumps in training time are when niggles tend to start. Build up gradually.",
 };
 
-export function RecoveryPanel({ signals, telemetry }) {
+export function RecoveryPanel({ signals, telemetry, trainingDays }) {
   const fitness = computeFitness(telemetry);
 
   if (signals.length === 0 && !fitness) {
@@ -34,49 +34,51 @@ export function RecoveryPanel({ signals, telemetry }) {
 
   return (
     <div className="stack">
-      {signals.map((s) => (
-        <div key={s.key} className="card stack-sm">
-          <div className="row-between">
-            <h3>{s.label}</h3>
-            <span className="badge" style={{ color: SIGNAL_COLORS[s.status] }}>
-              {STATUS_LABELS[s.status]}
-            </span>
-          </div>
-          <div className="row-wrap" style={{ alignItems: "baseline", gap: 10 }}>
-            <span className="kpi-num-md">{s.value}</span>
-            <span className="small muted">
-              {s.normal ? `Your normal: ${s.normal}` : "Learning your normal"}
-              {s.isToday ? "" : " • yesterday"}
-            </span>
-          </div>
-          <p className="small secondary">
-            {s.text}. {HELP[s.key]}
-          </p>
-          {s.points.length > 1 && (
-            <SmoothTrendChart
-              data={s.points.slice(-30).map((p) => ({
-                label: p.date.slice(5),
-                value:
-                  s.key === "sleep"
-                    ? Math.round((p.value / 60) * 10) / 10
-                    : p.value,
-              }))}
-              unit={s.key === "sleep" ? "h" : ""}
-              color="var(--sky)"
-            />
-          )}
-        </div>
-      ))}
+      <div className="two-up">
+        {signals.map((s) => (
+          <section key={s.key} className={`paint ${s.key} stack-sm`}>
+            <div className="row-between">
+              <h2>{s.label}</h2>
+              <span className="badge badge-accent">
+                {STATUS_LABELS[s.status]}
+              </span>
+            </div>
+            <div className="trend-value">{s.value}</div>
+            <p>
+              {s.normal ? `Your normal is ${s.normal}` : "Learning your normal"}
+              {s.isToday ? "" : ", measured yesterday"}. {s.text}.
+            </p>
+            <p className="small muted">{HELP[s.key]}</p>
+            {s.points.length > 1 && (
+              <SmoothTrendChart
+                data={s.points.slice(-30).map((p) => ({
+                  label: p.date.slice(5),
+                  value:
+                    s.key === "sleep"
+                      ? Math.round((p.value / 60) * 10) / 10
+                      : p.value,
+                }))}
+                unit={s.key === "sleep" ? "h" : ""}
+                color="var(--text)"
+              />
+            )}
+            {s.key === "training" && (
+              <DailyTrendChart
+                points={trainingDays}
+                color="var(--text)"
+                name="Training"
+                format={(v) => formatDuration(v * 60)}
+                isBar
+              />
+            )}
+          </section>
+        ))}
+      </div>
       {fitness && (
-        <div className="card stack-sm">
+        <section className="paint fitness stack-sm">
           <div className="row-between">
-            <h3>Fitness and fatigue</h3>
-            <span
-              className="badge"
-              style={{ color: SIGNAL_COLORS[fitness.status] }}
-            >
-              {fitness.label}
-            </span>
+            <h2>Fitness and fatigue</h2>
+            <span className="badge badge-accent">{fitness.label}</span>
           </div>
           <div className="row-wrap" style={{ alignItems: "baseline", gap: 10 }}>
             <span className="kpi-num-md">{fitness.fitness}</span>
@@ -93,11 +95,11 @@ export function RecoveryPanel({ signals, telemetry }) {
             <FitnessChart data={fitness.points.slice(-42)} />
           )}
           <p className="tiny muted">
-            Green is fitness: your training over the last six weeks. Dashed is
-            fatigue: the last week. Both come from heart rate, so lifting counts
-            for less than badminton.
+            The solid line is fitness: your training over the last six weeks.
+            The dashed line is fatigue: the last week. Both come from heart
+            rate, so lifting counts for less than badminton.
           </p>
-        </div>
+        </section>
       )}
       <p className="tiny muted">These are fitness hints, not medical advice.</p>
     </div>

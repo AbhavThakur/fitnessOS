@@ -5,6 +5,7 @@ import {
   getSupabaseConfig,
   saveSupabaseConfig,
 } from "../lib/supabase";
+import { WelcomePage } from "./WelcomePage";
 
 export function AuthScreen({ health, onConfigured, onSignedIn }) {
   const cfg = getSupabaseConfig();
@@ -81,7 +82,7 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
   const needsConfig = !cfg.url || !cfg.anonKey;
 
   return (
-    <div className="auth-page">
+    <WelcomePage>
       <div className="auth-card stack">
         <div className="row" style={{ gap: 12 }}>
           <div className="brand-mark" style={{ width: 42, height: 42 }}>
@@ -276,6 +277,6 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
           </>
         )}
       </div>
-    </div>
+    </WelcomePage>
   );
 }
