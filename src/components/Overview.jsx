@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { AlertTriangle, ArrowUpRight, Plus, Sparkles } from "lucide-react";
 import { getActivityMeta } from "../data/defaults";
 import {
@@ -28,7 +27,14 @@ import {
   scoreHistory,
 } from "../lib/score";
 import { COACH_QUESTIONS } from "../lib/coachChat";
-import { ScoreGauge } from "./ScoreGauge";
+import {
+  airFor,
+  buildPins,
+  placeForDay,
+  placeForPlan,
+  recentMuscles,
+} from "../lib/scene";
+import { DayScene } from "./DayScene";
 import { MetricRingCard } from "./MetricRingCard";
 import { TrendChart } from "./TrendChart";
 import { WeeklyStreak } from "./WeeklyStreak";
@@ -54,23 +60,6 @@ const PAST_TITLES = {
   easy: "Your body needed an easier day",
   none: "No score for this day",
 };
-
-function Reveal({ order, className, children }) {
-  return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.4,
-        delay: order * 0.07,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-}
 
 /** `day` is a date key, or null for today. */
 export function Overview({
@@ -203,6 +192,15 @@ export function Overview({
         run: () => onStartWorkout(nextRoutine || null),
       };
 
+  // ── Scene ──
+  const sceneTime = day ? new Date(`${day}T23:59`) : new Date();
+  const muscles = recentMuscles({
+    workoutSessions,
+    workoutSets,
+    activities,
+    now: sceneTime,
+  });
+
   // ── Targets ──
   const rings = activeGoals
     .filter((g) => g.category === "activity")
@@ -310,34 +308,32 @@ export function Overview({
 
   return (
     <div className="stack">
-      <Reveal order={0} className="bento">
-        <ScoreGauge
-          key={dayKey}
-          score={score}
-          change={scoreChange(scores, dayKey)}
-          signals={shownSignals}
-          title={day ? PAST_TITLES[scoreBand(score).key] : plan.title}
-          text={
-            day
-              ? warnings ||
-                (score == null
-                  ? "Your watch did not record enough to work one out."
-                  : "Nothing in your numbers stood out.")
-              : plan.detail
-          }
-          reason={day ? null : warnings}
-          action={day ? null : workoutAction}
-          onNavigate={onNavigate}
-        />
-        <MetricRingCard
-          rings={rings}
-          meters={meters}
-          dayLabel={dayLabel}
-          habits={profile?.daily_habits?.[dayKey] || {}}
-          onToggleHabit={(key, next) => onToggleHabit(dayKey, key, next)}
-          onAddGoal={() => onNavigate("goals")}
-        />
-      </Reveal>
+      <DayScene
+        key={dayKey}
+        place={day ? placeForDay(sessionsOn(day)) : placeForPlan(plan.kind)}
+        air={day ? "day" : airFor(sceneTime)}
+        score={score}
+        change={scoreChange(scores, dayKey)}
+        title={day ? PAST_TITLES[scoreBand(score).key] : plan.title}
+        text={
+          day
+            ? warnings ||
+              (score == null
+                ? "Your watch did not record enough to work one out."
+                : "Nothing in your numbers stood out.")
+            : plan.detail
+        }
+        pins={buildPins({
+          signals: shownSignals,
+          muscles,
+          now: sceneTime,
+          isPast: Boolean(day),
+        })}
+        muscles={muscles}
+        action={day ? null : workoutAction}
+        isPast={Boolean(day)}
+        onDetails={() => onNavigate("progress", "recovery")}
+      />
 
       {busyWeek && plan.kind === "workout" && (
         <div className="banner warn">
@@ -363,13 +359,14 @@ export function Overview({
         </div>
       )}
 
-      <Reveal order={1} className="bento">
-        <TrendChart
-          telemetry={telemetry}
-          workoutSessions={workoutSessions}
-          activities={activities}
-          scores={scores}
-          onConnect={() => onNavigate("goals", "settings")}
+      <div className="bento bento-even">
+        <MetricRingCard
+          rings={rings}
+          meters={meters}
+          dayLabel={dayLabel}
+          habits={profile?.daily_habits?.[dayKey] || {}}
+          onToggleHabit={(key, next) => onToggleHabit(dayKey, key, next)}
+          onAddGoal={() => onNavigate("goals")}
         />
         <WeeklyStreak
           weekGrid={buildWeekActivityGrid({
@@ -386,9 +383,9 @@ export function Overview({
           review={review}
           customTypes={customTypes}
         />
-      </Reveal>
+      </div>
 
-      <Reveal order={2} className="insight-row">
+      <div className="insight-row">
         {recaps.map(({ period, recap }) => (
           <button
             key={period}
@@ -423,9 +420,17 @@ export function Overview({
             </div>
           </div>
         </div>
-      </Reveal>
+      </div>
 
-      <Reveal order={3} className="bento bento-even">
+      <TrendChart
+        telemetry={telemetry}
+        workoutSessions={workoutSessions}
+        activities={activities}
+        scores={scores}
+        onConnect={() => onNavigate("goals", "settings")}
+      />
+
+      <div className="bento bento-even">
         <BodyGoalsCard
           latestScan={latestScan}
           deltas={deltas}
@@ -479,7 +484,7 @@ export function Overview({
             </div>
           )}
         </section>
-      </Reveal>
+      </div>
 
       <Suspense fallback={null}>
         {openRecap && (
