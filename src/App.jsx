@@ -14,6 +14,7 @@ import {
   Dumbbell,
   TrendingUp,
   Target,
+  Settings,
   Zap,
   RefreshCw,
   Plus,
@@ -82,6 +83,7 @@ import {
 import { AuthScreen } from "./components/AuthScreen";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Overview } from "./components/Overview";
+import { isInstalled, startSteps, thisDevice } from "./lib/install";
 import { TopBar } from "./components/TopBar";
 import { QuickLogDrawer } from "./components/QuickLogDrawer";
 import { ScreenSkeleton } from "./components/Skeleton";
@@ -93,6 +95,8 @@ const SCREENS = {
   TrainView: () => import("./components/TrainView"),
   ProgressView: () => import("./components/ProgressView"),
   GoalsView: () => import("./components/GoalsView"),
+  SettingsView: () => import("./components/SettingsView"),
+  GetStarted: () => import("./components/GetStarted"),
   ActivityDetailModal: () => import("./components/ActivityDetailModal"),
   ActivityLogModal: () => import("./components/ActivityLogModal"),
   BodyScanModal: () => import("./components/BodyScanModal"),
@@ -105,6 +109,8 @@ const OnboardingWizard = lazyScreen("OnboardingWizard");
 const TrainView = lazyScreen("TrainView");
 const ProgressView = lazyScreen("ProgressView");
 const GoalsView = lazyScreen("GoalsView");
+const SettingsView = lazyScreen("SettingsView");
+const GetStarted = lazyScreen("GetStarted");
 const ActivityDetailModal = lazyScreen("ActivityDetailModal");
 const ActivityLogModal = lazyScreen("ActivityLogModal");
 const BodyScanModal = lazyScreen("BodyScanModal");
@@ -114,12 +120,17 @@ const NAV_ITEMS = [
   { id: "today", label: "Overview", icon: Home },
   { id: "train", label: "Workouts", icon: Dumbbell },
   { id: "progress", label: "Progress", icon: TrendingUp },
-  { id: "goals", label: "Goals & Settings", short: "Goals", icon: Target },
+  { id: "goals", label: "Goals", icon: Target },
+  // On a phone it opens from the top bar
+  { id: "settings", label: "Settings", icon: Settings, sidebarOnly: true },
 ];
 
 /** "#/progress/recovery" opens Progress on its Recovery tab. */
 function readRoute() {
   const [, tab, section] = window.location.hash.split("/");
+  // Settings used to be a part of Goals, and old links still say so
+  if (tab === "goals" && section === "settings")
+    return { tab: "settings", section: null };
   return NAV_ITEMS.some((n) => n.id === tab)
     ? { tab, section: section || null }
     : { tab: "today", section: null };
@@ -133,6 +144,7 @@ const SIDEBAR_KEY = "fitnessos_sidebar";
 
 const AUTO_SYNC_MS = 5 * 60000;
 const LAST_BACKUP_KEY = "fitnessos_last_backup";
+const startedKey = (userId) => `fitnessos_started_${userId}`;
 
 const isOfflineError = (err) =>
   !navigator.onLine ||
@@ -262,13 +274,15 @@ export function App() {
   }, []);
 
   const handleInstallPwa = async () => {
-    if (!installPromptEvent) return;
+    if (!installPromptEvent) return false;
     installPromptEvent.prompt();
     const choice = await installPromptEvent.userChoice;
-    if (choice.outcome === "accepted") {
-      pushToast("fitnessOS installed on your home screen!", "success");
+    const isAccepted = choice.outcome === "accepted";
+    if (isAccepted) {
+      pushToast("fitnessOS is on your home screen.", "success");
     }
     setInstallPromptEvent(null);
+    return isAccepted;
   };
 
   // Real DB health check
@@ -416,6 +430,9 @@ export function App() {
 
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  // null until the server has answered
+  const [watchConnected, setWatchConnected] = useState(null);
+  const [firstSteps, setFirstSteps] = useState(null);
   const syncBusyRef = useRef(false);
   const lastCheckRef = useRef(0);
 
@@ -429,6 +446,7 @@ export function App() {
       setSyncing(true);
       try {
         const status = await intervalsStatus();
+        setWatchConnected(status.connected);
         let syncedAt = status.lastSyncedAt;
         const age = Date.now() - new Date(syncedAt || 0).getTime();
         const shouldSync = status.connected && (manual || age >= AUTO_SYNC_MS);
@@ -488,6 +506,29 @@ export function App() {
       document.removeEventListener("visibilitychange", check);
     };
   }, [loadedUserId, syncWatch]);
+
+  // Offered once per person and device, and never in the middle of a workout
+  const canPrompt = Boolean(installPromptEvent);
+  const isTraining = Boolean(activeDraft);
+  useEffect(() => {
+    if (!loadedUserId || watchConnected === null || isTraining) return;
+    if (localStorage.getItem(startedKey(loadedUserId))) return;
+    const steps = startSteps({
+      device: thisDevice(),
+      installed: isInstalled(),
+      canPrompt,
+      watchConnected,
+    });
+    if (steps.length > 0) setFirstSteps((was) => was || steps);
+  }, [loadedUserId, watchConnected, isTraining, canPrompt]);
+  const closeFirstSteps = () => {
+    localStorage.setItem(startedKey(loadedUserId), "1");
+    setFirstSteps(null);
+  };
+  const handleSynced = (syncedAt) => {
+    setLastSyncedAt(syncedAt);
+    return refreshData(session.user);
+  };
 
   const syncLabel = syncing
     ? "Syncing…"
@@ -577,7 +618,6 @@ export function App() {
       await completeUserOnboarding(session.user, config);
       setNeedsOnboarding(false);
       await refreshData(session.user);
-      pushToast("Welcome to fitnessOS!", "success");
     } catch (err) {
       pushToast(`Setup failed: ${err.message}`, "error");
     }
@@ -951,7 +991,7 @@ export function App() {
 
   const handleDeleteBodyScan = (s) => {
     setConfirmState({
-      title: "Delete this scan?",
+      title: "Delete this entry?",
       message: `Remove the ${s.weight_kg} kg entry from ${new Date(s.measured_at).toLocaleDateString()}?`,
       confirmLabel: "Delete",
       onConfirm: async () => {
@@ -1080,6 +1120,8 @@ export function App() {
     setActiveDraft(null);
     setData(EMPTY_STATE);
     setSession(null);
+    setWatchConnected(null);
+    setFirstSteps(null);
     await clearLocalAccount();
     pushToast("Signed out.", "info");
   };
@@ -1206,6 +1248,7 @@ export function App() {
             syncing={syncing}
             onSync={() => syncWatch({ manual: true })}
             onQuickLog={() => setQuickLogOpen(true)}
+            onSettings={() => openTab("settings")}
           />
 
           {health && !health.ok && (
@@ -1316,33 +1359,43 @@ export function App() {
 
                     {tab === "goals" && (
                       <GoalsView
-                        key={`${data.profile?.user_id || "goals"}_${section}`}
-                        initialTab={section || "goals"}
                         profile={data.profile}
-                        userEmail={session.user.email}
                         goals={data.goals}
                         exercises={data.exercises}
                         weekSummary={weekSummary}
                         monthSummary={monthSummary}
                         latestBodyScan={latestBodyScan}
                         exerciseRecords={exerciseRecords}
-                        health={health}
-                        installPromptEvent={installPromptEvent}
-                        onInstallPwa={handleInstallPwa}
                         onCreateGoal={handleCreateGoal}
                         onUpdateGoal={handleUpdateGoal}
                         onDeleteGoal={handleDeleteGoal}
+                      />
+                    )}
+
+                    {tab === "settings" && (
+                      <SettingsView
+                        key={data.profile?.user_id}
+                        profile={data.profile}
+                        userEmail={session.user.email}
+                        bodyScans={data.bodyScans}
+                        health={health}
+                        theme={theme}
+                        canPrompt={canPrompt}
+                        lastBackupAt={lastBackupAt}
+                        onSaveWeight={handleSaveBodyScan}
+                        onDeleteWeight={handleDeleteBodyScan}
+                        onOpenBodyScan={openBodyScan}
+                        onNavigate={openTab}
                         onUpdateProfile={handleUpdateProfile}
+                        onInstall={handleInstallPwa}
+                        onWatchChange={setWatchConnected}
+                        onSynced={handleSynced}
+                        onToggleTheme={toggleTheme}
                         onCheckHealth={runHealthCheck}
                         onExportJson={handleExportJson}
                         onRestoreBackup={handleRestoreBackup}
-                        lastBackupAt={lastBackupAt}
                         onSignOut={handleSignOut}
                         onToast={pushToast}
-                        onDataChanged={(syncedAt) => {
-                          setLastSyncedAt(syncedAt);
-                          return refreshData(session.user);
-                        }}
                       />
                     )}
                   </Suspense>
@@ -1355,36 +1408,38 @@ export function App() {
 
       {/* Mobile Bottom Navigation, with quick log in the middle */}
       <nav className="mobile-bottom-nav" aria-label="Bottom navigation">
-        {NAV_ITEMS.map(({ id, label, short, icon: Icon }, i) => (
-          <React.Fragment key={id}>
-            {i === 2 && (
+        {NAV_ITEMS.filter((n) => !n.sidebarOnly).map(
+          ({ id, label, icon: Icon }, i) => (
+            <React.Fragment key={id}>
+              {i === 2 && (
+                <button
+                  type="button"
+                  className="mob-log"
+                  aria-label="Quick log"
+                  onClick={() => setQuickLogOpen(true)}
+                >
+                  <Plus size={24} strokeWidth={2.6} />
+                </button>
+              )}
               <button
                 type="button"
-                className="mob-log"
-                aria-label="Quick log"
-                onClick={() => setQuickLogOpen(true)}
+                className={`mob-tab ${tab === id ? "active" : ""}`}
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => openTab(id)}
               >
-                <Plus size={24} strokeWidth={2.6} />
+                {tab === id && (
+                  <motion.span
+                    layoutId="tab-highlight"
+                    className="mob-tab-highlight"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+                <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
+                <span>{label}</span>
               </button>
-            )}
-            <button
-              type="button"
-              className={`mob-tab ${tab === id ? "active" : ""}`}
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => openTab(id)}
-            >
-              {tab === id && (
-                <motion.span
-                  layoutId="tab-highlight"
-                  className="mob-tab-highlight"
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                />
-              )}
-              <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.9} />
-              <span>{short || label}</span>
-            </button>
-          </React.Fragment>
-        ))}
+            </React.Fragment>
+          ),
+        )}
       </nav>
 
       {quickLogOpen && (
@@ -1407,6 +1462,18 @@ export function App() {
 
       {/* Modals */}
       <Suspense fallback={null}>
+        {firstSteps && !isTraining && (
+          <GetStarted
+            steps={firstSteps}
+            canPrompt={canPrompt}
+            onInstall={handleInstallPwa}
+            onToast={pushToast}
+            onSynced={handleSynced}
+            onWatchChange={setWatchConnected}
+            onClose={closeFirstSteps}
+          />
+        )}
+
         {detailItem && (
           <ActivityDetailModal
             key={detailItem.raw.id}

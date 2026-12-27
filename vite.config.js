@@ -25,16 +25,16 @@ export default defineConfig({
         "pwa-512x512.png",
       ],
       manifest: {
-        name: "fitnessOS — Hybrid Athlete",
+        name: "fitnessOS",
         short_name: "fitnessOS",
         description:
-          "Personal hybrid fitness tracker for gym, badminton, trekking, custom goals, and body recomposition.",
+          "Workouts with a voice guide and camera, sleep, recovery and goals in one place.",
         start_url: "/",
         scope: "/",
         display: "standalone",
         orientation: "portrait-primary",
-        background_color: "#090b10",
-        theme_color: "#090b10",
+        background_color: "#16234c",
+        theme_color: "#0e1838",
         icons: [
           {
             src: "/pwa-192x192.png",

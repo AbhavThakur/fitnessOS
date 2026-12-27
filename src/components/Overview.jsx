@@ -442,7 +442,7 @@ export function Overview({
         workoutSessions={workoutSessions}
         activities={activities}
         scores={scores}
-        onConnect={() => onNavigate("goals", "settings")}
+        onConnect={() => onNavigate("settings")}
       />
 
       <div className="bento bento-even">

@@ -509,7 +509,7 @@ export function computeTodayPlan({
       title: nextRoutine
         ? `Do ${nextRoutine.title} today`
         : "Go to the gym today",
-      detail: `${gymLeft} gym ${gymLeft === 1 ? "session" : "sessions"} left to reach this week's target.`,
+      detail: `${gymLeft} ${gymLeft === 1 ? "workout" : "workouts"} left to reach this week's target.`,
       reasons,
     };
   if (courtLeft > 0)

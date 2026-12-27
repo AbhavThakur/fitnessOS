@@ -25,8 +25,8 @@ export function RecoveryPanel({ signals, telemetry, trainingDays }) {
     return (
       <div className="empty-state">
         <p className="small muted">
-          No recent watch data. Connect Intervals.icu in Goals → Settings to see
-          sleep and recovery here.
+          No recent watch data. Connect your watch in Settings to see sleep and
+          recovery here.
         </p>
       </div>
     );

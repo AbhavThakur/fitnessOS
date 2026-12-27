@@ -91,7 +91,7 @@ export function TrendChart({
             className="btn btn-secondary btn-sm"
             onClick={onConnect}
           >
-            Watch settings
+            Connect your watch
           </button>
         </div>
       ) : (
