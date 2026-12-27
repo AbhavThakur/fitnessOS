@@ -802,13 +802,6 @@ h3 {
   gap: 8px;
 }
 
-.entry-button {
-  width: 100%;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1141,6 +1134,26 @@ h3 {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
 }
 
+.modal-open,
+.modal-open body {
+  overflow: hidden;
+}
+
+.modal-panel:focus {
+  outline: none;
+}
+
+.routine-number {
+  width: 64px;
+  min-height: 40px;
+  padding: 4px 8px;
+}
+
+.reorder-btn {
+  height: 30px;
+  min-height: 30px;
+}
+
 .toast-stack {
   position: fixed;
   top: 16px;
@@ -1356,6 +1369,25 @@ h3 {
 
   .hero-title {
     font-size: 1.5rem;
+  }
+
+  /* iOS zooms the page into any field smaller than 16px */
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+  }
+
+  form .grid-2:not(:has(input[type="datetime-local"])),
+  form .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .btn-icon-sm:not(.reorder-btn) {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
 
   .mobile-bottom-nav {

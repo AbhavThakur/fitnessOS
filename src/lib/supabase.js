@@ -7,6 +7,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_EXERCISES, DEFAULT_ROUTINES } from "../data/defaults.js";
+import { BACKUP_TABLES, planRestore } from "./backup.js";
 
 const CONFIG_STORAGE_KEY = "fitnessos_supabase_config";
 const DRAFT_STORAGE_KEY = "fitnessos_active_workout_draft";
@@ -360,22 +361,50 @@ export async function ensureUserSeeded(user) {
 // Load all user state in parallel
 // ---------------------------------------------------------------------------
 
-// Supabase caps each response at 1000 rows, which would silently drop older PRs
-async function fetchAllWorkoutSets(supabase, userId) {
+// Supabase caps each response at 1000 rows, which would silently drop older history
+async function fetchAllRows(
+  userId,
+  table,
+  { orderBy, columns = "*", since = null },
+) {
+  const supabase = getSupabase();
   const pageSize = 1000;
   const rows = [];
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from("workout_sets")
-      .select("*")
-      .eq("user_id", userId)
-      .order("completed_at", { ascending: false })
+    let query = supabase.from(table).select(columns).eq("user_id", userId);
+    if (since) query = query.gte(orderBy, since);
+    const { data, error } = await query
+      .order(orderBy, { ascending: false })
       .order("id")
       .range(from, from + pageSize - 1);
-    if (error) return { data: null, error };
+    if (error) throw error;
     rows.push(...data);
-    if (data.length < pageSize) return { data: rows, error: null };
+    if (data.length < pageSize) return rows;
   }
+}
+
+const TELEMETRY_COLUMNS =
+  "id, wellness_date, recorded_at, resting_hr, hrv, sleep_score, sleep_total_min, ctl, atl";
+
+/** What a watch sync can change. `recentOnly` skips activities older than its 60-day reach. */
+export async function fetchWatchData(userId, { recentOnly = false } = {}) {
+  const since = new Date(Date.now() - 60 * 86400000).toISOString();
+  const [activities, telemetry] = await Promise.all([
+    fetchAllRows(userId, "activities", {
+      orderBy: "started_at",
+      since: recentOnly ? since : null,
+    }),
+    fetchAllRows(userId, "watch_telemetry", {
+      orderBy: "recorded_at",
+      columns: TELEMETRY_COLUMNS,
+      since,
+    }),
+  ]);
+  return {
+    since,
+    activities: activities.filter((a) => !a.metadata?.hidden),
+    telemetry,
+  };
 }
 
 export async function fetchAllUserData(userId) {
@@ -386,12 +415,11 @@ export async function fetchAllUserData(userId) {
     profileRes,
     exercisesRes,
     routinesRes,
-    sessionsRes,
-    setsRes,
-    activitiesRes,
-    scansRes,
     goalsRes,
-    telemetryRes,
+    workoutSessions,
+    workoutSets,
+    bodyScans,
+    watchData,
   ] = await Promise.all([
     supabase
       .from("user_profiles")
@@ -411,46 +439,20 @@ export async function fetchAllUserData(userId) {
       .order("sort_order")
       .order("created_at"),
     supabase
-      .from("workout_sessions")
-      .select("*")
-      .eq("user_id", userId)
-      .order("started_at", { ascending: false }),
-    fetchAllWorkoutSets(supabase, userId),
-    supabase
-      .from("activities")
-      .select("*")
-      .eq("user_id", userId)
-      .order("started_at", { ascending: false }),
-    supabase
-      .from("body_scans")
-      .select("*")
-      .eq("user_id", userId)
-      .order("measured_at", { ascending: false }),
-    supabase
       .from("goals")
       .select("*")
       .eq("user_id", userId)
       .order("sort_order")
       .order("created_at"),
-    supabase
-      .from("watch_telemetry")
-      .select("*")
-      .eq("user_id", userId)
-      .gte("recorded_at", new Date(Date.now() - 60 * 86400000).toISOString())
-      .order("recorded_at", { ascending: false }),
+    fetchAllRows(userId, "workout_sessions", { orderBy: "started_at" }),
+    fetchAllRows(userId, "workout_sets", { orderBy: "completed_at" }),
+    fetchAllRows(userId, "body_scans", { orderBy: "measured_at" }),
+    fetchWatchData(userId),
   ]);
 
-  const failed = [
-    profileRes,
-    exercisesRes,
-    routinesRes,
-    sessionsRes,
-    setsRes,
-    activitiesRes,
-    scansRes,
-    goalsRes,
-    telemetryRes,
-  ].find((r) => r.error);
+  const failed = [profileRes, exercisesRes, routinesRes, goalsRes].find(
+    (r) => r.error,
+  );
 
   if (failed) throw failed.error;
 
@@ -458,13 +460,88 @@ export async function fetchAllUserData(userId) {
     profile: profileRes.data || null,
     exercises: exercisesRes.data || [],
     routines: routinesRes.data || [],
-    workoutSessions: sessionsRes.data || [],
-    workoutSets: setsRes.data || [],
-    activities: (activitiesRes.data || []).filter((a) => !a.metadata?.hidden),
-    bodyScans: scansRes.data || [],
     goals: goalsRes.data || [],
-    telemetry: telemetryRes.data || [],
+    workoutSessions,
+    workoutSets,
+    bodyScans,
+    activities: watchData.activities,
+    telemetry: watchData.telemetry,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Backup & restore
+// ---------------------------------------------------------------------------
+
+export async function fetchBackup(userId) {
+  const profile = await ensureUserSeeded({ id: userId });
+  const orderBy = {
+    workout_sets: "completed_at",
+    watch_telemetry: "recorded_at",
+  };
+  const tables = await Promise.all(
+    BACKUP_TABLES.map(async ({ key, table }) => [
+      key,
+      await fetchAllRows(userId, table, {
+        orderBy: orderBy[table] || "created_at",
+      }),
+    ]),
+  );
+  return {
+    exportedAt: new Date().toISOString(),
+    profile,
+    ...Object.fromEntries(tables),
+  };
+}
+
+/** Adds what is missing and never changes rows that already exist. Returns how many were added. */
+export async function restoreBackup(userId, backup) {
+  const supabase = getSupabase();
+  let added = 0;
+
+  for (const entry of BACKUP_TABLES) {
+    let batches = planRestore(backup, entry, userId);
+    if (entry.key === "workoutSessions" && batches.length > 0) {
+      // A split that already existed kept its own id, so the old link has no target
+      const { data: routines, error } = await supabase
+        .from("routines")
+        .select("id")
+        .eq("user_id", userId);
+      if (error) throw error;
+      const known = new Set(routines.map((r) => r.id));
+      batches = batches.map((b) => ({
+        ...b,
+        rows: b.rows.map((r) =>
+          known.has(r.routine_id) ? r : { ...r, routine_id: null },
+        ),
+      }));
+    }
+    for (const { conflict, rows } of batches) {
+      for (let i = 0; i < rows.length; i += 500) {
+        const { data, error } = await supabase
+          .from(entry.table)
+          .upsert(rows.slice(i, i + 500), {
+            onConflict: conflict,
+            ignoreDuplicates: true,
+          })
+          .select("id");
+        if (error) throw error;
+        added += data.length;
+      }
+    }
+  }
+
+  const current = await ensureUserSeeded({ id: userId });
+  await updateUserProfile(userId, {
+    daily_habits: {
+      ...backup.profile?.daily_habits,
+      ...current?.daily_habits,
+    },
+    custom_activity_types: current?.custom_activity_types?.length
+      ? current.custom_activity_types
+      : backup.profile?.custom_activity_types || [],
+  });
+  return added;
 }
 
 // ---------------------------------------------------------------------------
@@ -481,6 +558,14 @@ export async function updateUserProfile(userId, patch) {
     .single();
   if (error) throw error;
   return data;
+}
+
+/** Re-reads first, so a second device cannot wipe days it has not loaded yet. */
+export async function saveHabitDay(userId, dateKey, day) {
+  const latest = await ensureUserSeeded({ id: userId });
+  return updateUserProfile(userId, {
+    daily_habits: { ...latest?.daily_habits, [dateKey]: day },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -572,9 +657,11 @@ export async function saveWorkoutSession(
   setsPayload = [],
 ) {
   const supabase = getSupabase();
+  // The id comes from the draft, so retrying after a lost connection cannot save it twice
   const { data: session, error: sErr } = await supabase
     .from("workout_sessions")
-    .insert({
+    .upsert({
+      id: sessionPayload.id || crypto.randomUUID(),
       user_id: userId,
       routine_id: sessionPayload.routine_id || null,
       title: sessionPayload.title || "Workout",
@@ -599,6 +686,13 @@ export async function saveWorkoutSession(
     .select("*")
     .single();
   if (sErr) throw sErr;
+
+  const { error: clearErr } = await supabase
+    .from("workout_sets")
+    .delete()
+    .eq("session_id", session.id)
+    .eq("user_id", userId);
+  if (clearErr) throw clearErr;
 
   let savedSets = [];
   if (setsPayload.length > 0) {

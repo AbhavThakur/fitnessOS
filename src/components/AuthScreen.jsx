@@ -280,9 +280,8 @@ export function AuthScreen({ health, onConfigured, onSignedIn }) {
             </form>
 
             <p className="tiny muted" style={{ textAlign: "center" }}>
-              Protected by Supabase Auth &amp; Row Level Security. After your
-              first sign-in, a short setup creates your starter splits and
-              goals.
+              Only you can see your data. After your first sign-in, a short
+              setup creates your starter splits and goals.
             </p>
           </>
         )}

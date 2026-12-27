@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Plus,
   Trash2,
@@ -14,6 +14,8 @@ import {
   Copy,
   KeyRound,
   Link2,
+  Upload,
+  ChevronDown,
 } from "lucide-react";
 import { BUILT_IN_ACTIVITY_TYPES } from "../data/defaults";
 import { evaluateGoal } from "../lib/metrics";
@@ -27,8 +29,10 @@ import {
   createWatchToken,
   revokeWatchToken,
 } from "../lib/supabase";
+import { Modal } from "./Modal";
 
 export function GoalsView({
+  initialTab,
   profile,
   userEmail,
   goals,
@@ -46,16 +50,24 @@ export function GoalsView({
   onUpdateProfile,
   onCheckHealth,
   onExportJson,
+  onRestoreBackup,
+  lastBackupAt,
   onSignOut,
   onToast,
   onDataChanged,
 }) {
-  const [subTab, setSubTab] = useState("goals");
+  const [subTab, setSubTab] = useState(initialTab);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const restoreRef = useRef(null);
+  const runBackup = async (action) => {
+    setBackupBusy(true);
+    await action();
+    setBackupBusy(false);
+  };
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState(null);
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
   const [heightCm, setHeightCm] = useState(profile?.height_cm ?? 181);
-  const [unit, setUnit] = useState(profile?.weight_unit || "kg");
   const [weekStart, setWeekStart] = useState(
     profile?.week_starts_on || "monday",
   );
@@ -83,10 +95,7 @@ export function GoalsView({
         }
       })
       .catch((err) => {
-        if (active)
-          setIcuErr(
-            err.message || "intervals-sync Edge Function not deployed yet.",
-          );
+        if (active) setIcuErr(err.message || "Please try again later.");
       });
     listWatchTokens()
       .then((res) => {
@@ -96,11 +105,7 @@ export function GoalsView({
         }
       })
       .catch((err) => {
-        if (active)
-          setTokensErr(
-            err.message ||
-              "watch-telemetry-ingest Edge Function not deployed yet.",
-          );
+        if (active) setTokensErr(err.message || "Please try again later.");
       });
     return () => {
       active = false;
@@ -217,7 +222,6 @@ export function GoalsView({
       await onUpdateProfile({
         display_name: displayName.trim() || "Athlete",
         height_cm: Number(heightCm) || 181,
-        weight_unit: unit,
         week_starts_on: weekStart,
       });
     } finally {
@@ -408,6 +412,7 @@ export function GoalsView({
                 </label>
                 <input
                   id="prof-height"
+                  inputMode="decimal"
                   className="input mono"
                   type="number"
                   step="0.5"
@@ -417,20 +422,6 @@ export function GoalsView({
               </div>
             </div>
             <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label className="label" htmlFor="prof-unit">
-                  Weight Unit
-                </label>
-                <select
-                  id="prof-unit"
-                  className="select"
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                >
-                  <option value="kg">Kilograms (kg)</option>
-                  <option value="lb">Pounds (lb)</option>
-                </select>
-              </div>
               <div className="field">
                 <label className="label" htmlFor="prof-week">
                   Week Starts On
@@ -472,8 +463,8 @@ export function GoalsView({
               <h3>Install App (Android &amp; iOS)</h3>
             </div>
             <p className="small secondary">
-              This is an installable Progressive Web App with offline caching
-              and automatic updates.
+              Add fitnessOS to your home screen to open it like any other app.
+              It also opens without a connection.
             </p>
             {installPromptEvent ? (
               <button
@@ -499,16 +490,15 @@ export function GoalsView({
             <div className="row-between" style={{ flexWrap: "wrap" }}>
               <div className="row" style={{ gap: 8 }}>
                 <Link2 size={18} color="#22c55e" />
-                <h3>Intervals.icu Sync (Free · from Zepp)</h3>
+                <h3>Watch data (Zepp through Intervals.icu)</h3>
               </div>
               {icuInfo?.connected && (
                 <span className="badge badge-success">Connected</span>
               )}
             </div>
             <p className="small secondary">
-              Pulls completed T-Rex 3 workouts (hikes, badminton, runs){" "}
-              <strong>and</strong> daily wellness (Sleep, HRV, RHR, Steps,
-              CTL/ATL) using your free personal API key from{" "}
+              Brings in your workouts, sleep, heart rate and fitness trend by
+              itself. To connect, copy your free API key from{" "}
               <em>intervals.icu → Settings → Developer Settings</em>.
             </p>
             {icuErr ? (
@@ -530,8 +520,7 @@ export function GoalsView({
                     disabled={icuBusy}
                     onClick={handleSyncIntervals}
                   >
-                    <RefreshCw size={14} />{" "}
-                    {icuBusy ? "Syncing…" : "Sync Workouts & Wellness"}
+                    <RefreshCw size={14} /> {icuBusy ? "Syncing…" : "Sync now"}
                   </button>
                   <button
                     type="button"
@@ -587,149 +576,188 @@ export function GoalsView({
             )}
           </div>
 
-          {/* Headless Watch Telemetry Bridge (T-Rex 3 → watch_telemetry) */}
-          <div className="card stack-sm">
-            <div className="row" style={{ gap: 8 }}>
+          <details className="card">
+            <summary className="row" style={{ gap: 8, cursor: "pointer" }}>
               <Watch size={18} color="var(--teal)" />
-              <h3>Headless Amazfit T-Rex 3 Telemetry</h3>
-            </div>
-            <p className="small secondary">
-              The UI-less Zepp OS service in{" "}
-              <code className="mono">watch-bridge/</code> syncs Battery, HR,
-              Sleep, Steps, VO₂ Max, Training Load &amp; Recovery every 2h using
-              a hashed <code className="mono">X-Watch-Token</code> (RLS stays
-              ON).
-            </p>
+              <h3>Advanced: direct watch link</h3>
+              <ChevronDown
+                size={16}
+                color="var(--text-muted)"
+                style={{ marginLeft: "auto" }}
+              />
+            </summary>
+            <div className="stack-sm" style={{ marginTop: 12 }}>
+              <p className="small secondary">
+                Only needed if you install the companion app from{" "}
+                <code className="mono">watch-bridge/</code> on your watch. Paste
+                the address and a watch token into its settings in the Zepp app.
+              </p>
 
-            {ingestUrl && (
-              <div
-                className="list-item"
-                style={{ padding: "8px 12px", gap: 8 }}
-              >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="tiny muted">Ingest Endpoint URL</div>
-                  <div
-                    className="mono tiny"
-                    style={{
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {ingestUrl}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => copyText(ingestUrl, "Endpoint URL")}
+              {ingestUrl && (
+                <div
+                  className="list-item"
+                  style={{ padding: "8px 12px", gap: 8 }}
                 >
-                  <Copy size={13} /> Copy
-                </button>
-              </div>
-            )}
-
-            {freshToken && (
-              <div
-                className="banner warn"
-                style={{
-                  flexDirection: "column",
-                  alignItems: "stretch",
-                  gap: 8,
-                }}
-              >
-                <div className="tiny" style={{ fontWeight: 700 }}>
-                  Copy this token now — it will never be shown again:
-                </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <code
-                    className="mono tiny"
-                    style={{ flex: 1, wordBreak: "break-all" }}
-                  >
-                    {freshToken}
-                  </code>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="tiny muted">Address</div>
+                    <div
+                      className="mono tiny"
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {ingestUrl}
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => copyText(freshToken, "Watch token")}
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => copyText(ingestUrl, "Endpoint URL")}
                   >
                     <Copy size={13} /> Copy
                   </button>
                 </div>
-              </div>
-            )}
+              )}
 
-            {tokensErr ? (
-              <div className="banner warn tiny">
-                <span>Could not load watch tokens: {tokensErr}</span>
-              </div>
-            ) : (
-              <div className="stack-sm">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ alignSelf: "flex-start" }}
-                  disabled={tokenBusy}
-                  onClick={handleGenerateToken}
+              {freshToken && (
+                <div
+                  className="banner warn"
+                  style={{
+                    flexDirection: "column",
+                    alignItems: "stretch",
+                    gap: 8,
+                  }}
                 >
-                  <KeyRound size={14} /> Generate Watch Token
-                </button>
-                {tokens.map((t) => (
-                  <div
-                    key={t.id}
-                    className="list-item"
-                    style={{ padding: "8px 12px" }}
-                  >
-                    <div>
-                      <div className="mono small">{t.token_prefix}••••••••</div>
-                      <div className="tiny muted">
-                        {t.label} •{" "}
-                        {t.last_used_at
-                          ? `Last used ${new Date(t.last_used_at).toLocaleString()}`
-                          : "Never used yet"}
-                      </div>
-                    </div>
+                  <div className="tiny" style={{ fontWeight: 700 }}>
+                    Copy this token now — it will never be shown again:
+                  </div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <code
+                      className="mono tiny"
+                      style={{ flex: 1, wordBreak: "break-all" }}
+                    >
+                      {freshToken}
+                    </code>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon-sm"
-                      disabled={tokenBusy}
-                      onClick={() => handleRevokeToken(t.id)}
-                      aria-label="Revoke token"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => copyText(freshToken, "Watch token")}
                     >
-                      <Trash2 size={14} />
+                      <Copy size={13} /> Copy
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+
+              {tokensErr ? (
+                <div className="banner warn tiny">
+                  <span>Could not load watch tokens: {tokensErr}</span>
+                </div>
+              ) : (
+                <div className="stack-sm">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ alignSelf: "flex-start" }}
+                    disabled={tokenBusy}
+                    onClick={handleGenerateToken}
+                  >
+                    <KeyRound size={14} /> Generate Watch Token
+                  </button>
+                  {tokens.map((t) => (
+                    <div
+                      key={t.id}
+                      className="list-item"
+                      style={{ padding: "8px 12px" }}
+                    >
+                      <div>
+                        <div className="mono small">
+                          {t.token_prefix}••••••••
+                        </div>
+                        <div className="tiny muted">
+                          {t.label} •{" "}
+                          {t.last_used_at
+                            ? `Last used ${new Date(t.last_used_at).toLocaleString()}`
+                            : "Never used yet"}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon-sm"
+                        disabled={tokenBusy}
+                        onClick={() => handleRevokeToken(t.id)}
+                        aria-label="Revoke token"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
 
           {/* Sync Health, Export & Auth */}
           <div className="card stack-sm">
-            <h3>Data &amp; Connection</h3>
+            <h3>Your data</h3>
+            <p className="small secondary">
+              The free database plan keeps no backups, so download one about
+              once a month.{" "}
+              {lastBackupAt
+                ? `Last backup from this device: ${new Date(lastBackupAt).toLocaleDateString()}.`
+                : "No backup from this device yet."}
+            </p>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={backupBusy}
+                onClick={() => runBackup(onExportJson)}
+              >
+                <Download size={14} />{" "}
+                {backupBusy ? "Working…" : "Download backup"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={backupBusy}
+                onClick={() => restoreRef.current.click()}
+              >
+                <Upload size={14} /> Restore from file
+              </button>
+              <input
+                ref={restoreRef}
+                type="file"
+                accept=".json,application/json"
+                aria-label="Backup file"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  e.target.value = "";
+                  if (file) runBackup(() => onRestoreBackup(file));
+                }}
+              />
+            </div>
+            <p className="tiny muted">
+              Restoring only adds what is missing. It never changes or deletes
+              what you have.
+            </p>
             <div className="row-between" style={{ flexWrap: "wrap" }}>
               <span className={`status-pill ${health?.ok ? "ok" : "err"}`}>
                 <span className="dot" />
-                {health?.ok
-                  ? "Supabase Connected"
-                  : health?.message || "Disconnected"}
+                {health?.ok ? "Connected" : "Not connected"}
               </span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={onCheckHealth}
               >
-                <RefreshCw size={14} /> Verify DB
+                <RefreshCw size={14} /> Check connection
               </button>
             </div>
             <div className="row-wrap" style={{ marginTop: 4 }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={onExportJson}
-              >
-                <Download size={14} /> Export All Data (JSON)
-              </button>
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
@@ -831,259 +859,245 @@ function GoalEditorModal({ initial, exercises, customTypes, onSave, onClose }) {
   ];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-panel stack-sm"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="row-between">
-          <h3>{initial ? "Edit Goal" : "Create Custom Goal"}</h3>
+    <Modal
+      label={initial ? "Edit goal" : "Create goal"}
+      onClose={onClose}
+      keepOnBackdrop
+      className="stack-sm"
+    >
+      <div className="row-between">
+        <h3>{initial ? "Edit Goal" : "Create Custom Goal"}</h3>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="stack-sm">
+        <div className="segmented">
           <button
             type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onClose}
-            aria-label="Close"
+            className={category === "activity" ? "active" : ""}
+            onClick={() => handleCategoryChange("activity")}
           >
-            <X size={18} />
+            Activity
+          </button>
+          <button
+            type="button"
+            className={category === "body_comp" ? "active" : ""}
+            onClick={() => handleCategoryChange("body_comp")}
+          >
+            Body Comp
+          </button>
+          <button
+            type="button"
+            className={category === "strength" ? "active" : ""}
+            onClick={() => handleCategoryChange("strength")}
+          >
+            Lift 1RM
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack-sm">
-          <div className="segmented">
-            <button
-              type="button"
-              className={category === "activity" ? "active" : ""}
-              onClick={() => handleCategoryChange("activity")}
-            >
-              Activity
-            </button>
-            <button
-              type="button"
-              className={category === "body_comp" ? "active" : ""}
-              onClick={() => handleCategoryChange("body_comp")}
-            >
-              Body Comp
-            </button>
-            <button
-              type="button"
-              className={category === "strength" ? "active" : ""}
-              onClick={() => handleCategoryChange("strength")}
-            >
-              Lift 1RM
-            </button>
-          </div>
+        <div className="field">
+          <label className="label" htmlFor="g-title">
+            Goal Title
+          </label>
+          <input
+            id="g-title"
+            className="input"
+            placeholder="e.g. Monthly Trek Elevation or Bench 100 kg"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+        </div>
 
-          <div className="field">
-            <label className="label" htmlFor="g-title">
-              Goal Title
-            </label>
-            <input
-              id="g-title"
-              className="input"
-              placeholder="e.g. Monthly Trek Elevation or Bench 100 kg"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-          </div>
-
-          {category === "activity" && (
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div className="field">
-                <label className="label" htmlFor="g-act">
-                  Activity Type
-                </label>
-                <select
-                  id="g-act"
-                  className="select"
-                  value={activityType}
-                  onChange={(e) => setActivityType(e.target.value)}
-                >
-                  {allActivities.map((t) => (
-                    <option key={t.key} value={t.key}>
-                      {t.emoji} {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="g-metric">
-                  Measure
-                </label>
-                <select
-                  id="g-metric"
-                  className="select"
-                  value={metric}
-                  onChange={(e) => {
-                    setMetric(e.target.value);
-                    setUnit(
-                      e.target.value === "distance_km"
-                        ? "km"
-                        : e.target.value === "elevation_gain_m"
-                          ? "m"
-                          : e.target.value === "minutes"
-                            ? "min"
-                            : "sessions",
-                    );
-                  }}
-                >
-                  <option value="sessions">Sessions count</option>
-                  <option value="minutes">Total minutes</option>
-                  <option value="distance_km">Distance (km)</option>
-                  <option value="elevation_gain_m">Elevation gain (m)</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {category === "body_comp" && (
+        {category === "activity" && (
+          <div className="grid-2" style={{ gap: 10 }}>
             <div className="field">
-              <label className="label" htmlFor="g-bc">
-                Body Metric
+              <label className="label" htmlFor="g-act">
+                Activity Type
               </label>
               <select
-                id="g-bc"
+                id="g-act"
                 className="select"
-                value={metric}
-                onChange={(e) => {
-                  const m = e.target.value;
-                  setMetric(m);
-                  setUnit(
-                    m === "body_fat_pct"
-                      ? "%"
-                      : m === "visceral_fat"
-                        ? "idx"
-                        : "kg",
-                  );
-                  setDirection(
-                    m === "skeletal_muscle_kg" ? "at_least" : "at_most",
-                  );
-                }}
+                value={activityType}
+                onChange={(e) => setActivityType(e.target.value)}
               >
-                <option value="body_fat_pct">Body Fat %</option>
-                <option value="weight_kg">Weight (kg)</option>
-                <option value="skeletal_muscle_kg">Skeletal Muscle (kg)</option>
-                <option value="visceral_fat">Visceral Fat Index</option>
-              </select>
-            </div>
-          )}
-
-          {category === "strength" && (
-            <div className="field">
-              <label className="label" htmlFor="g-ex">
-                Exercise (Est. 1RM)
-              </label>
-              <select
-                id="g-ex"
-                className="select"
-                value={metric}
-                onChange={(e) => setMetric(e.target.value)}
-              >
-                {exercises.map((ex) => (
-                  <option key={ex.slug} value={ex.slug}>
-                    {ex.name}
+                {allActivities.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.emoji} {t.label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
-
-          <div className="grid-3" style={{ gap: 10 }}>
             <div className="field">
-              <label className="label" htmlFor="g-dir">
-                Direction
+              <label className="label" htmlFor="g-metric">
+                Measure
               </label>
               <select
-                id="g-dir"
+                id="g-metric"
                 className="select"
-                value={direction}
-                onChange={(e) => setDirection(e.target.value)}
+                value={metric}
+                onChange={(e) => {
+                  setMetric(e.target.value);
+                  setUnit(
+                    e.target.value === "distance_km"
+                      ? "km"
+                      : e.target.value === "elevation_gain_m"
+                        ? "m"
+                        : e.target.value === "minutes"
+                          ? "min"
+                          : "sessions",
+                  );
+                }}
               >
-                <option value="at_least">At least (≥)</option>
-                <option value="at_most">At most (≤)</option>
+                <option value="sessions">Sessions count</option>
+                <option value="minutes">Total minutes</option>
+                <option value="distance_km">Distance (km)</option>
+                <option value="elevation_gain_m">Elevation gain (m)</option>
               </select>
             </div>
+          </div>
+        )}
+
+        {category === "body_comp" && (
+          <div className="field">
+            <label className="label" htmlFor="g-bc">
+              Body Metric
+            </label>
+            <select
+              id="g-bc"
+              className="select"
+              value={metric}
+              onChange={(e) => {
+                const m = e.target.value;
+                setMetric(m);
+                setUnit(
+                  m === "body_fat_pct"
+                    ? "%"
+                    : m === "visceral_fat"
+                      ? "idx"
+                      : "kg",
+                );
+                setDirection(
+                  m === "skeletal_muscle_kg" ? "at_least" : "at_most",
+                );
+              }}
+            >
+              <option value="body_fat_pct">Body Fat %</option>
+              <option value="weight_kg">Weight (kg)</option>
+              <option value="skeletal_muscle_kg">Skeletal Muscle (kg)</option>
+              <option value="visceral_fat">Visceral Fat Index</option>
+            </select>
+          </div>
+        )}
+
+        {category === "strength" && (
+          <div className="field">
+            <label className="label" htmlFor="g-ex">
+              Exercise (Est. 1RM)
+            </label>
+            <select
+              id="g-ex"
+              className="select"
+              value={metric}
+              onChange={(e) => setMetric(e.target.value)}
+            >
+              {exercises.map((ex) => (
+                <option key={ex.slug} value={ex.slug}>
+                  {ex.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="grid-3" style={{ gap: 10 }}>
+          <div className="field">
+            <label className="label" htmlFor="g-dir">
+              Direction
+            </label>
+            <select
+              id="g-dir"
+              className="select"
+              value={direction}
+              onChange={(e) => setDirection(e.target.value)}
+            >
+              <option value="at_least">At least (≥)</option>
+              <option value="at_most">At most (≤)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="g-target">
+              Target
+            </label>
+            <input
+              id="g-target"
+              inputMode="decimal"
+              className="input mono"
+              type="number"
+              step="0.1"
+              min="0.1"
+              value={targetValue}
+              onChange={(e) => setTargetValue(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="g-unit">
+              Unit
+            </label>
+            <input
+              id="g-unit"
+              className="input"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid-2" style={{ gap: 10 }}>
+          <div className="field">
+            <label className="label" htmlFor="g-period">
+              Timeframe
+            </label>
+            <select
+              id="g-period"
+              className="select"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+            >
+              <option value="weekly">Weekly (Mon–Sun)</option>
+              <option value="monthly">Monthly</option>
+              <option value="target_date">By Target Date</option>
+            </select>
+          </div>
+          {period === "target_date" ? (
             <div className="field">
-              <label className="label" htmlFor="g-target">
-                Target
+              <label className="label" htmlFor="g-date">
+                Target Date
               </label>
               <input
-                id="g-target"
-                className="input mono"
-                type="number"
-                step="0.1"
-                min="0.1"
-                value={targetValue}
-                onChange={(e) => setTargetValue(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="g-unit">
-                Unit
-              </label>
-              <input
-                id="g-unit"
+                id="g-date"
                 className="input"
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
+                type="date"
+                value={targetDate}
+                onChange={(e) => setTargetDate(e.target.value)}
               />
             </div>
-          </div>
-
-          <div className="grid-2" style={{ gap: 10 }}>
+          ) : (
             <div className="field">
-              <label className="label" htmlFor="g-period">
-                Timeframe
-              </label>
-              <select
-                id="g-period"
-                className="select"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                <option value="weekly">Weekly (Mon–Sun)</option>
-                <option value="monthly">Monthly</option>
-                <option value="target_date">By Target Date</option>
-              </select>
-            </div>
-            {period === "target_date" ? (
-              <div className="field">
-                <label className="label" htmlFor="g-date">
-                  Target Date
-                </label>
-                <input
-                  id="g-date"
-                  className="input"
-                  type="date"
-                  value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                />
-              </div>
-            ) : (
-              <div className="field">
-                <label className="label" htmlFor="g-base">
-                  Baseline (optional)
-                </label>
-                <input
-                  id="g-base"
-                  className="input mono"
-                  type="number"
-                  step="0.1"
-                  value={baselineValue}
-                  onChange={(e) => setBaselineValue(e.target.value)}
-                />
-              </div>
-            )}
-          </div>
-
-          {period === "target_date" && (
-            <div className="field">
-              <label className="label" htmlFor="g-base2">
-                Starting Baseline (optional, helps progress %)
+              <label className="label" htmlFor="g-base">
+                Baseline (optional)
               </label>
               <input
-                id="g-base2"
+                id="g-base"
+                inputMode="decimal"
                 className="input mono"
                 type="number"
                 step="0.1"
@@ -1092,37 +1106,50 @@ function GoalEditorModal({ initial, exercises, customTypes, onSave, onClose }) {
               />
             </div>
           )}
+        </div>
 
+        {period === "target_date" && (
           <div className="field">
-            <label className="label" htmlFor="g-notes">
-              Note (optional)
+            <label className="label" htmlFor="g-base2">
+              Starting Baseline (optional, helps progress %)
             </label>
             <input
-              id="g-notes"
-              className="input"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Why this goal matters"
+              id="g-base2"
+              inputMode="decimal"
+              className="input mono"
+              type="number"
+              step="0.1"
+              value={baselineValue}
+              onChange={(e) => setBaselineValue(e.target.value)}
             />
           </div>
+        )}
 
-          <div
-            className="row"
-            style={{ justifyContent: "flex-end", marginTop: 6 }}
-          >
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onClose}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : initial ? "Update Goal" : "Create Goal"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="field">
+          <label className="label" htmlFor="g-notes">
+            Note (optional)
+          </label>
+          <input
+            id="g-notes"
+            className="input"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Why this goal matters"
+          />
+        </div>
+
+        <div
+          className="row"
+          style={{ justifyContent: "flex-end", marginTop: 6 }}
+        >
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? "Saving…" : initial ? "Update Goal" : "Create Goal"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

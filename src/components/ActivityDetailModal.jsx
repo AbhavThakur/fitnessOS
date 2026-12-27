@@ -11,6 +11,7 @@ import {
 } from "../lib/metrics";
 import { intervalsActivityDetail } from "../lib/supabase";
 import { HeartRateChart } from "./Charts";
+import { Modal } from "./Modal";
 
 const EFFORT_COLORS = {
   Easy: "#38bdf8",
@@ -97,177 +98,173 @@ export function ActivityDetailModal({
   ].filter(Boolean);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-panel detail-panel stack"
-        style={{ "--sport": meta.color }}
-        role="dialog"
-        aria-modal="true"
-        aria-label={item.title}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="row-between">
-          <div className="row" style={{ minWidth: 0 }}>
-            <div
-              className="icon-tile"
-              style={{
-                background: `${meta.color}18`,
-                borderColor: `${meta.color}40`,
-              }}
-            >
-              {meta.emoji}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h3>{item.title}</h3>
-              <div className="tiny muted">
-                {new Date(item.started_at).toLocaleString(undefined, {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </div>
+    <Modal
+      label={item.title}
+      onClose={onClose}
+      className="detail-panel stack"
+      style={{ "--sport": meta.color }}
+    >
+      <div className="row-between">
+        <div className="row" style={{ minWidth: 0 }}>
+          <div
+            className="icon-tile"
+            style={{
+              background: `${meta.color}18`,
+              borderColor: `${meta.color}40`,
+            }}
+          >
+            {meta.emoji}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <h3>{item.title}</h3>
+            <div className="tiny muted">
+              {new Date(item.started_at).toLocaleString(undefined, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          <X size={18} />
+        </button>
+      </div>
 
-        <div className="detail-stats">
-          {stats.map(([label, value]) => (
-            <div key={label} className="stat-box">
-              <div className="tiny muted">{label}</div>
-              <div style={{ fontWeight: 700, marginTop: 3 }}>{value}</div>
+      <div className="detail-stats">
+        {stats.map(([label, value]) => (
+          <div key={label} className="stat-box">
+            <div className="tiny muted">{label}</div>
+            <div style={{ fontWeight: 700, marginTop: 3 }}>{value}</div>
+          </div>
+        ))}
+      </div>
+
+      {usual && (
+        <p className="small secondary">
+          {usual.text}{" "}
+          <span className="muted">
+            Compared with your last {usual.count} {meta.label.toLowerCase()}{" "}
+            sessions.
+          </span>
+        </p>
+      )}
+
+      {intervalsId && !detail && !error && (
+        <p className="small muted">Loading heart rate…</p>
+      )}
+      {error && (
+        <p className="small muted">Could not load heart rate: {error}</p>
+      )}
+      {detail && detail.heart_rate.length < 2 && !effort && (
+        <p className="small muted">
+          The watch did not record a heart rate chart for this one.
+        </p>
+      )}
+
+      {detail?.heart_rate.length > 1 && (
+        <div>
+          <h4>Heart rate</h4>
+          <HeartRateChart data={detail.heart_rate} />
+        </div>
+      )}
+
+      {effort && (
+        <div className="stack-sm">
+          <h4>How hard it was</h4>
+          <p className="small secondary">{effort.text}</p>
+          {effort.levels.map((level) => (
+            <div key={level.label}>
+              <div className="row-between small" style={{ marginBottom: 5 }}>
+                <span>
+                  {level.label}{" "}
+                  <span className="tiny muted">{level.range}</span>
+                </span>
+                <span className="mono">
+                  {Math.round(level.sec / 60)} min • {level.pct}%
+                </span>
+              </div>
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{
+                    width: `${level.pct}%`,
+                    background: EFFORT_COLORS[level.label],
+                  }}
+                />
+              </div>
             </div>
           ))}
         </div>
+      )}
 
-        {usual && (
-          <p className="small secondary">
-            {usual.text}{" "}
-            <span className="muted">
-              Compared with your last {usual.count} {meta.label.toLowerCase()}{" "}
-              sessions.
-            </span>
-          </p>
-        )}
+      {svgRoute && (
+        <div>
+          <h4>Route</h4>
+          <svg
+            viewBox="0 0 320 130"
+            style={{ width: "100%", height: 150, display: "block" }}
+          >
+            <polyline
+              points={svgRoute}
+              fill="none"
+              stroke="#14b8a6"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      )}
 
-        {intervalsId && !detail && !error && (
-          <p className="small muted">Loading heart rate…</p>
-        )}
-        {error && (
-          <p className="small muted">Could not load heart rate: {error}</p>
-        )}
-        {detail && detail.heart_rate.length < 2 && !effort && (
-          <p className="small muted">
-            The watch did not record a heart rate chart for this one.
-          </p>
-        )}
-
-        {detail?.heart_rate.length > 1 && (
-          <div>
-            <h4>Heart rate</h4>
-            <HeartRateChart data={detail.heart_rate} />
-          </div>
-        )}
-
-        {effort && (
-          <div className="stack-sm">
-            <h4>How hard it was</h4>
-            <p className="small secondary">{effort.text}</p>
-            {effort.levels.map((level) => (
-              <div key={level.label}>
-                <div className="row-between small" style={{ marginBottom: 5 }}>
-                  <span>
-                    {level.label}{" "}
-                    <span className="tiny muted">{level.range}</span>
-                  </span>
-                  <span className="mono">
-                    {Math.round(level.sec / 60)} min • {level.pct}%
-                  </span>
-                </div>
-                <div className="progress-track">
-                  <div
-                    className="progress-fill"
-                    style={{
-                      width: `${level.pct}%`,
-                      background: EFFORT_COLORS[level.label],
-                    }}
-                  />
-                </div>
+      {sets.length > 0 && (
+        <div className="stack-sm">
+          <h4>Exercises</h4>
+          {groupSets(sets).map(([name, rows]) => (
+            <div key={name}>
+              <div className="small" style={{ fontWeight: 600 }}>
+                {name}
               </div>
-            ))}
-          </div>
-        )}
-
-        {svgRoute && (
-          <div>
-            <h4>Route</h4>
-            <svg
-              viewBox="0 0 320 130"
-              style={{ width: "100%", height: 150, display: "block" }}
-            >
-              <polyline
-                points={svgRoute}
-                fill="none"
-                stroke="#14b8a6"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-        )}
-
-        {sets.length > 0 && (
-          <div className="stack-sm">
-            <h4>Exercises</h4>
-            {groupSets(sets).map(([name, rows]) => (
-              <div key={name}>
-                <div className="small" style={{ fontWeight: 600 }}>
-                  {name}
-                </div>
-                <div className="tiny secondary mono">
-                  {rows
-                    .map(
-                      (s) =>
-                        `${s.is_warmup ? "Warm-up " : ""}${s.duration_sec ? `${s.duration_sec}s` : `${s.weight_kg} kg × ${s.reps}`}`,
-                    )
-                    .join(" • ")}
-                </div>
+              <div className="tiny secondary mono">
+                {rows
+                  .map(
+                    (s) =>
+                      `${s.is_warmup ? "Warm-up " : ""}${s.duration_sec ? `${s.duration_sec}s` : `${s.weight_kg} kg × ${s.reps}`}`,
+                  )
+                  .join(" • ")}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ))}
+        </div>
+      )}
 
-        {item.notes && <p className="small secondary">{item.notes}</p>}
+      {item.notes && <p className="small secondary">{item.notes}</p>}
 
-        <div className="row" style={{ gap: 8 }}>
-          {!isGymLog && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onEdit}
-            >
-              <Edit3 size={14} /> Edit
-            </button>
-          )}
+      <div className="row" style={{ gap: 8 }}>
+        {!isGymLog && (
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onDelete}
+            className="btn btn-secondary btn-sm"
+            onClick={onEdit}
           >
-            <Trash2 size={14} /> Delete
+            <Edit3 size={14} /> Edit
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={onDelete}
+        >
+          <Trash2 size={14} /> Delete
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

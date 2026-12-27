@@ -1,4 +1,6 @@
 import React, {
+  lazy,
+  Suspense,
   useState,
   useEffect,
   useCallback,
@@ -6,6 +8,7 @@ import React, {
   useRef,
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import {
   Home,
   Dumbbell,
@@ -20,6 +23,10 @@ import {
   ensureUserSeeded,
   completeUserOnboarding,
   fetchAllUserData,
+  fetchWatchData,
+  fetchBackup,
+  restoreBackup,
+  saveHabitDay,
   updateUserProfile,
   createExercise,
   createRoutine,
@@ -52,17 +59,40 @@ import {
   getIntervalsId,
 } from "./lib/metrics";
 import { computeReadinessTheme, computeSignals } from "./lib/coach";
+import { parseBackup } from "./lib/backup";
+import {
+  clearLocalAccount,
+  loadCachedData,
+  loadLastUser,
+  saveCachedData,
+  saveLastUser,
+} from "./lib/localCache";
 import { AuthScreen } from "./components/AuthScreen";
-import { OnboardingWizard } from "./components/OnboardingWizard";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { TodayView } from "./components/TodayView";
-import { TrainView } from "./components/TrainView";
-import { ProgressView } from "./components/ProgressView";
-import { GoalsView } from "./components/GoalsView";
-import { ActivityDetailModal } from "./components/ActivityDetailModal";
-import { ActivityLogModal } from "./components/ActivityLogModal";
-import { BodyScanModal } from "./components/BodyScanModal";
-import { PlateCalcSheet } from "./components/PlateCalcSheet";
 import { ToastStack, ConfirmModal } from "./components/Toast";
+
+const SCREENS = {
+  OnboardingWizard: () => import("./components/OnboardingWizard"),
+  TrainView: () => import("./components/TrainView"),
+  ProgressView: () => import("./components/ProgressView"),
+  GoalsView: () => import("./components/GoalsView"),
+  ActivityDetailModal: () => import("./components/ActivityDetailModal"),
+  ActivityLogModal: () => import("./components/ActivityLogModal"),
+  BodyScanModal: () => import("./components/BodyScanModal"),
+  PlateCalcSheet: () => import("./components/PlateCalcSheet"),
+};
+const lazyScreen = (name) =>
+  lazy(() => SCREENS[name]().then((m) => ({ default: m[name] })));
+
+const OnboardingWizard = lazyScreen("OnboardingWizard");
+const TrainView = lazyScreen("TrainView");
+const ProgressView = lazyScreen("ProgressView");
+const GoalsView = lazyScreen("GoalsView");
+const ActivityDetailModal = lazyScreen("ActivityDetailModal");
+const ActivityLogModal = lazyScreen("ActivityLogModal");
+const BodyScanModal = lazyScreen("BodyScanModal");
+const PlateCalcSheet = lazyScreen("PlateCalcSheet");
 
 const NAV_ITEMS = [
   { id: "today", label: "Today", icon: Home },
@@ -72,6 +102,12 @@ const NAV_ITEMS = [
 ];
 
 const AUTO_SYNC_MS = 5 * 60000;
+const LAST_BACKUP_KEY = "fitnessos_last_backup";
+
+const isOfflineError = (err) =>
+  !navigator.onLine ||
+  isAuthRetryableFetchError(err) ||
+  /failed to fetch|load failed|networkerror/i.test(err?.message || "");
 
 const EMPTY_STATE = {
   profile: null,
@@ -97,9 +133,9 @@ export function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [tab, setTab] = useState("today");
-  const [progressTab, setProgressTab] = useState("activities");
-  const openTab = (id, progressSection = "activities") => {
-    setProgressTab(progressSection);
+  const [section, setSection] = useState(null);
+  const openTab = (id, nextSection = null) => {
+    setSection(nextSection);
     setTab(id);
   };
   useEffect(() => {
@@ -124,13 +160,19 @@ export function App() {
   const [confirmState, setConfirmState] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [lastBackupAt, setLastBackupAt] = useState(() =>
+    localStorage.getItem(LAST_BACKUP_KEY),
+  );
 
   const pushToast = useCallback((message, type = "info") => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    setTimeout(
+      () => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      },
+      type === "error" ? 7000 : 3800,
+    );
   }, []);
 
   const dismissToast = useCallback((id) => {
@@ -179,27 +221,47 @@ export function App() {
     const supabase = getSupabase();
     if (!supabase) return undefined;
 
+    const showLastUser = () => {
+      const user = loadLastUser();
+      if (!active || !user) return;
+      setSession((prev) => prev || { user });
+      setAuthReady(true);
+    };
+    // Renewing a login without a connection keeps retrying for up to 30 seconds
+    const offlineTimer = setTimeout(showLastUser, navigator.onLine ? 4000 : 0);
+
     checkConnectionHealth().then((res) => {
-      if (active) setHealth(res);
+      if (active) setHealth((prev) => prev || res);
     });
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
+    supabase.auth.getSession().then(({ data: { session: s }, error }) => {
+      clearTimeout(offlineTimer);
       if (!active) return;
-      setSession(s);
+      if (!s && isAuthRetryableFetchError(error)) {
+        showLastUser();
+      } else {
+        setSession(s);
+      }
       setAuthReady(true);
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, s) => {
-      if (!active) return;
+    } = supabase.auth.onAuthStateChange((event, s) => {
+      // getSession above handles the first load, and this event reports no user when offline
+      if (!active || event === "INITIAL_SESSION") return;
       setSession(s);
     });
 
     return () => {
       active = false;
+      clearTimeout(offlineTimer);
       subscription.unsubscribe();
     };
   }, [runHealthCheck]);
+
+  useEffect(() => {
+    if (session?.access_token) saveLastUser(session.user);
+  }, [session]);
 
   // Seed & load user data on sign-in
   const refreshData = useCallback(
@@ -207,6 +269,11 @@ export function App() {
       if (!user?.id) return;
       setLoadingData(true);
       try {
+        if (!navigator.onLine) throw new Error("No connection.");
+        // Without a login the database answers with no rows, which looks like a new account
+        const { data: auth, error: authErr } =
+          await getSupabase().auth.getSession();
+        if (!auth.session) throw authErr || new Error("Please sign in again.");
         const existing = await ensureUserSeeded(user);
         if (!existing?.onboarding_completed) {
           setNeedsOnboarding(true);
@@ -219,11 +286,19 @@ export function App() {
         setHealth({ ok: true, checkedAt: Date.now() });
       } catch (err) {
         const msg = err.message || "Could not load your data.";
+        if (isOfflineError(err)) {
+          setHealth({
+            ok: false,
+            reason: "offline",
+            message: "No connection. Showing the data saved on this device.",
+          });
+          return;
+        }
         if (err.code === "42P01" || /relation .* does not exist/i.test(msg)) {
           setHealth({
             ok: false,
             reason: "schema_missing",
-            message: "Run 001_clean_v2_schema.sql in Supabase SQL Editor.",
+            message: "The database is not set up yet.",
           });
         } else {
           setHealth({ ok: false, reason: "query_error", message: msg });
@@ -241,15 +316,41 @@ export function App() {
   useEffect(() => {
     if (!activeUserId) return undefined;
     let cancelled = false;
-    Promise.resolve().then(() => {
-      if (!cancelled) refreshData({ id: activeUserId });
+    loadCachedData(activeUserId).then((cached) => {
+      if (cancelled) return;
+      setData((prev) =>
+        prev.profile?.user_id === activeUserId ? prev : cached || EMPTY_STATE,
+      );
+      refreshData({ id: activeUserId });
     });
+    const reload = () => refreshData({ id: activeUserId });
+    window.addEventListener("online", reload);
     return () => {
       cancelled = true;
+      window.removeEventListener("online", reload);
     };
   }, [activeUserId, refreshData]);
 
+  useEffect(() => {
+    if (!data.profile) return undefined;
+    const timer = setTimeout(
+      () => saveCachedData(data.profile.user_id, data),
+      1500,
+    );
+    return () => clearTimeout(timer);
+  }, [data]);
+
   const loadedUserId = data.profile?.user_id || null;
+
+  // Fetch the other screens in the background so switching tabs is instant
+  useEffect(() => {
+    if (!loadedUserId) return undefined;
+    const timer = setTimeout(() => {
+      for (const load of Object.values(SCREENS)) load().catch(() => {});
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [loadedUserId]);
+
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const syncBusyRef = useRef(false);
@@ -270,10 +371,32 @@ export function App() {
         const shouldSync = status.connected && (manual || age >= AUTO_SYNC_MS);
         if (shouldSync) syncedAt = (await intervalsRunSync()).lastSyncedAt;
         setLastSyncedAt(status.connected ? syncedAt : null);
-        if (shouldSync || manual) await refreshData({ id: activeUserId });
+        if (manual) {
+          await refreshData({ id: activeUserId });
+        } else if (shouldSync) {
+          const recent = await fetchWatchData(activeUserId, {
+            recentOnly: true,
+          });
+          const since = new Date(recent.since);
+          setData((prev) =>
+            prev.profile?.user_id === activeUserId
+              ? {
+                  ...prev,
+                  telemetry: recent.telemetry,
+                  activities: [
+                    ...recent.activities,
+                    ...prev.activities.filter(
+                      (a) => new Date(a.started_at) < since,
+                    ),
+                  ],
+                }
+              : prev,
+          );
+        }
       } catch (err) {
         if (manual) {
-          pushToast(`Could not get watch data: ${err.message}`, "error");
+          if (!isOfflineError(err))
+            pushToast(`Could not get watch data: ${err.message}`, "error");
           await refreshData({ id: activeUserId });
         } else {
           console.warn("Automatic Intervals.icu sync failed:", err.message);
@@ -392,7 +515,7 @@ export function App() {
         : prev.profile,
     }));
     try {
-      await updateUserProfile(session.user.id, { daily_habits: nextHabits });
+      await saveHabitDay(session.user.id, dateKey, dayObj);
     } catch (err) {
       setData((prev) => ({
         ...prev,
@@ -401,7 +524,9 @@ export function App() {
           : prev.profile,
       }));
       pushToast(
-        `Could not save habit (run 004_daily_habits.sql): ${err.message}`,
+        isOfflineError(err)
+          ? "No connection, so this was not saved."
+          : `Could not save: ${err.message}`,
         "error",
       );
     }
@@ -456,6 +581,7 @@ export function App() {
     });
 
     setActiveDraft({
+      id: crypto.randomUUID(),
       routine_id: routine?.id || null,
       title: routine?.title || "Freestyle Workout",
       started_at: new Date().toISOString(),
@@ -469,7 +595,7 @@ export function App() {
   const handleFinishDraft = async (sessionPayload, flatSets) => {
     if (flatSets.length === 0) {
       pushToast("Mark at least one set done before finishing.", "error");
-      return;
+      return false;
     }
     try {
       const { session: saved, sets } = await saveWorkoutSession(
@@ -479,8 +605,14 @@ export function App() {
       );
       setData((prev) => ({
         ...prev,
-        workoutSessions: [saved, ...prev.workoutSessions],
-        workoutSets: [...sets, ...prev.workoutSets],
+        workoutSessions: [
+          saved,
+          ...prev.workoutSessions.filter((s) => s.id !== saved.id),
+        ],
+        workoutSets: [
+          ...sets,
+          ...prev.workoutSets.filter((s) => s.session_id !== saved.id),
+        ],
       }));
       setActiveDraft(null);
       pushToast(
@@ -488,8 +620,15 @@ export function App() {
         "success",
       );
       setTab("today");
+      return true;
     } catch (err) {
-      pushToast(`Could not save workout: ${err.message}`, "error");
+      pushToast(
+        isOfflineError(err)
+          ? "No connection. Your workout is safe on this phone. Tap Finish again when you are online."
+          : `Could not save workout: ${err.message}`,
+        "error",
+      );
+      return false;
     }
   };
 
@@ -509,8 +648,7 @@ export function App() {
   const handleDeleteSession = (w) => {
     setConfirmState({
       title: `Delete "${w.title}"?`,
-      message:
-        "This permanently deletes the workout and its sets from Supabase.",
+      message: "This permanently deletes the workout and its sets.",
       confirmLabel: "Delete",
       onConfirm: async () => {
         setConfirmState(null);
@@ -808,24 +946,39 @@ export function App() {
     }
   };
 
-  const handleExportJson = () => {
-    const blob = new Blob(
-      [
-        JSON.stringify(
-          { exportedAt: new Date().toISOString(), ...data },
-          null,
-          2,
-        ),
-      ],
-      { type: "application/json" },
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `fitnessos-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast("Exported JSON backup.", "success");
+  const handleExportJson = async () => {
+    try {
+      const backup = await fetchBackup(session.user.id);
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(backup)], { type: "application/json" }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `fitnessos-backup-${backup.exportedAt.slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      localStorage.setItem(LAST_BACKUP_KEY, backup.exportedAt);
+      setLastBackupAt(backup.exportedAt);
+      pushToast("Backup downloaded. Keep the file somewhere safe.", "success");
+    } catch (err) {
+      pushToast(`Backup failed: ${err.message}`, "error");
+    }
+  };
+
+  const handleRestoreBackup = async (file) => {
+    try {
+      const backup = parseBackup(await file.text());
+      const added = await restoreBackup(session.user.id, backup);
+      await refreshData(session.user);
+      pushToast(
+        added > 0
+          ? `Restored ${added.toLocaleString()} missing entries.`
+          : "Nothing was missing. Your data is complete.",
+        "success",
+      );
+    } catch (err) {
+      pushToast(`Restore stopped: ${err.message}`, "error");
+    }
   };
 
   const handleSignOut = async () => {
@@ -834,6 +987,7 @@ export function App() {
     setActiveDraft(null);
     setData(EMPTY_STATE);
     setSession(null);
+    await clearLocalAccount();
     pushToast("Signed out.", "info");
   };
 
@@ -862,10 +1016,12 @@ export function App() {
   if (needsOnboarding) {
     return (
       <>
-        <OnboardingWizard
-          user={session.user}
-          onComplete={handleCompleteOnboarding}
-        />
+        <Suspense fallback={null}>
+          <OnboardingWizard
+            user={session.user}
+            onComplete={handleCompleteOnboarding}
+          />
+        </Suspense>
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -891,7 +1047,7 @@ export function App() {
               key={id}
               type="button"
               className={`nav-item ${tab === id ? "active" : ""}`}
-              onClick={() => setTab(id)}
+              onClick={() => openTab(id)}
             >
               <Icon size={18} />
               <span>{label}</span>
@@ -959,7 +1115,10 @@ export function App() {
 
         <main className="main-content">
           {health && !health.ok && (
-            <div className="banner error" style={{ marginBottom: 16 }}>
+            <div
+              className={`banner ${health.reason === "offline" ? "warn" : "error"}`}
+              style={{ marginBottom: 16 }}
+            >
               <span>
                 {health.message || "Database connection unavailable."}
               </span>
@@ -986,108 +1145,117 @@ export function App() {
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
-                {tab === "today" && (
-                  <TodayView
-                    profile={data.profile}
-                    routines={data.routines}
-                    workoutSessions={data.workoutSessions}
-                    workoutSets={data.workoutSets}
-                    activities={activities}
-                    bodyScans={data.bodyScans}
-                    goals={data.goals}
-                    telemetry={data.telemetry}
-                    signals={signals}
-                    weekSummary={weekSummary}
-                    monthSummary={monthSummary}
-                    exerciseRecords={exerciseRecords}
-                    readiness={readiness}
-                    hasActiveDraft={Boolean(activeDraft)}
-                    onStartWorkout={handleStartWorkout}
-                    onResumeWorkout={() => setTab("train")}
-                    onToggleHabit={handleToggleHabit}
-                    onOpenActivityLog={(type) =>
-                      setActivityModal({ open: true, type, existing: null })
-                    }
-                    onOpenBodyScan={(scanType) =>
-                      setScanModal({ open: true, scanType })
-                    }
-                    onOpenDetail={setDetailItem}
-                    onNavigate={openTab}
-                    onToast={pushToast}
-                  />
-                )}
+                <ErrorBoundary>
+                  <Suspense
+                    fallback={<div className="small muted">Loading…</div>}
+                  >
+                    {tab === "today" && (
+                      <TodayView
+                        profile={data.profile}
+                        routines={data.routines}
+                        workoutSessions={data.workoutSessions}
+                        workoutSets={data.workoutSets}
+                        activities={activities}
+                        bodyScans={data.bodyScans}
+                        goals={data.goals}
+                        telemetry={data.telemetry}
+                        signals={signals}
+                        weekSummary={weekSummary}
+                        monthSummary={monthSummary}
+                        exerciseRecords={exerciseRecords}
+                        readiness={readiness}
+                        hasActiveDraft={Boolean(activeDraft)}
+                        onStartWorkout={handleStartWorkout}
+                        onResumeWorkout={() => setTab("train")}
+                        onToggleHabit={handleToggleHabit}
+                        onOpenActivityLog={(type) =>
+                          setActivityModal({ open: true, type, existing: null })
+                        }
+                        onOpenBodyScan={(scanType) =>
+                          setScanModal({ open: true, scanType })
+                        }
+                        onOpenDetail={setDetailItem}
+                        onNavigate={openTab}
+                        onToast={pushToast}
+                      />
+                    )}
 
-                {tab === "train" && (
-                  <TrainView
-                    key={activeDraft?.started_at || "idle"}
-                    routines={data.routines}
-                    exercises={data.exercises}
-                    workoutSets={data.workoutSets}
-                    exerciseRecords={exerciseRecords}
-                    activeDraft={activeDraft}
-                    onStartWorkout={handleStartWorkout}
-                    onUpdateDraft={setActiveDraft}
-                    onFinishDraft={handleFinishDraft}
-                    onDiscardDraft={handleDiscardDraft}
-                    onCreateRoutine={handleCreateRoutine}
-                    onUpdateRoutine={handleUpdateRoutine}
-                    onDeleteRoutine={handleDeleteRoutine}
-                    onCreateExercise={handleCreateExercise}
-                    onOpenPlateCalc={(w) =>
-                      setPlateModal({ open: true, weight: w })
-                    }
-                  />
-                )}
+                    {tab === "train" && (
+                      <TrainView
+                        key={activeDraft?.started_at || "idle"}
+                        routines={data.routines}
+                        exercises={data.exercises}
+                        workoutSets={data.workoutSets}
+                        exerciseRecords={exerciseRecords}
+                        activeDraft={activeDraft}
+                        onStartWorkout={handleStartWorkout}
+                        onUpdateDraft={setActiveDraft}
+                        onFinishDraft={handleFinishDraft}
+                        onDiscardDraft={handleDiscardDraft}
+                        onCreateRoutine={handleCreateRoutine}
+                        onUpdateRoutine={handleUpdateRoutine}
+                        onDeleteRoutine={handleDeleteRoutine}
+                        onCreateExercise={handleCreateExercise}
+                        onOpenPlateCalc={(w) =>
+                          setPlateModal({ open: true, weight: w })
+                        }
+                      />
+                    )}
 
-                {tab === "progress" && (
-                  <ProgressView
-                    initialTab={progressTab}
-                    profile={data.profile}
-                    workoutSessions={data.workoutSessions}
-                    workoutSets={data.workoutSets}
-                    activities={activities}
-                    bodyScans={data.bodyScans}
-                    signals={signals}
-                    onOpenActivityLog={(type) =>
-                      setActivityModal({ open: true, type, existing: null })
-                    }
-                    telemetry={data.telemetry}
-                    onOpenDetail={setDetailItem}
-                    onOpenBodyScan={(scanType) =>
-                      setScanModal({ open: true, scanType })
-                    }
-                    onDeleteBodyScan={handleDeleteBodyScan}
-                  />
-                )}
+                    {tab === "progress" && (
+                      <ProgressView
+                        initialTab={section || "activities"}
+                        profile={data.profile}
+                        workoutSessions={data.workoutSessions}
+                        workoutSets={data.workoutSets}
+                        activities={activities}
+                        bodyScans={data.bodyScans}
+                        signals={signals}
+                        onOpenActivityLog={(type) =>
+                          setActivityModal({ open: true, type, existing: null })
+                        }
+                        telemetry={data.telemetry}
+                        onOpenDetail={setDetailItem}
+                        onOpenBodyScan={(scanType) =>
+                          setScanModal({ open: true, scanType })
+                        }
+                        onDeleteBodyScan={handleDeleteBodyScan}
+                      />
+                    )}
 
-                {tab === "goals" && (
-                  <GoalsView
-                    key={data.profile?.user_id || "goals"}
-                    profile={data.profile}
-                    userEmail={session.user.email}
-                    goals={data.goals}
-                    exercises={data.exercises}
-                    weekSummary={weekSummary}
-                    monthSummary={monthSummary}
-                    latestBodyScan={latestBodyScan}
-                    exerciseRecords={exerciseRecords}
-                    health={health}
-                    installPromptEvent={installPromptEvent}
-                    onInstallPwa={handleInstallPwa}
-                    onCreateGoal={handleCreateGoal}
-                    onUpdateGoal={handleUpdateGoal}
-                    onDeleteGoal={handleDeleteGoal}
-                    onUpdateProfile={handleUpdateProfile}
-                    onCheckHealth={runHealthCheck}
-                    onExportJson={handleExportJson}
-                    onSignOut={handleSignOut}
-                    onToast={pushToast}
-                    onDataChanged={(syncedAt) => {
-                      setLastSyncedAt(syncedAt);
-                      return refreshData(session.user);
-                    }}
-                  />
-                )}
+                    {tab === "goals" && (
+                      <GoalsView
+                        key={data.profile?.user_id || "goals"}
+                        initialTab={section || "goals"}
+                        profile={data.profile}
+                        userEmail={session.user.email}
+                        goals={data.goals}
+                        exercises={data.exercises}
+                        weekSummary={weekSummary}
+                        monthSummary={monthSummary}
+                        latestBodyScan={latestBodyScan}
+                        exerciseRecords={exerciseRecords}
+                        health={health}
+                        installPromptEvent={installPromptEvent}
+                        onInstallPwa={handleInstallPwa}
+                        onCreateGoal={handleCreateGoal}
+                        onUpdateGoal={handleUpdateGoal}
+                        onDeleteGoal={handleDeleteGoal}
+                        onUpdateProfile={handleUpdateProfile}
+                        onCheckHealth={runHealthCheck}
+                        onExportJson={handleExportJson}
+                        onRestoreBackup={handleRestoreBackup}
+                        lastBackupAt={lastBackupAt}
+                        onSignOut={handleSignOut}
+                        onToast={pushToast}
+                        onDataChanged={(syncedAt) => {
+                          setLastSyncedAt(syncedAt);
+                          return refreshData(session.user);
+                        }}
+                      />
+                    )}
+                  </Suspense>
+                </ErrorBoundary>
               </motion.div>
             </AnimatePresence>
           )}
@@ -1117,61 +1285,68 @@ export function App() {
       </nav>
 
       {/* Modals */}
-      {detailItem && (
-        <ActivityDetailModal
-          key={detailItem.raw.id}
-          item={detailItem.raw}
-          kind={detailItem.kind}
-          activities={data.activities}
-          workoutSets={data.workoutSets}
-          customTypes={data.profile?.custom_activity_types || []}
-          onEdit={() => {
-            setDetailItem(null);
-            setActivityModal({
-              open: true,
-              type: detailItem.raw.activity_type,
-              existing: detailItem.raw,
-            });
-          }}
-          onDelete={() => {
-            setDetailItem(null);
-            if (detailItem.kind === "gym") handleDeleteSession(detailItem.raw);
-            else handleDeleteActivity(detailItem.raw);
-          }}
-          onClose={() => setDetailItem(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {detailItem && (
+          <ActivityDetailModal
+            key={detailItem.raw.id}
+            item={detailItem.raw}
+            kind={detailItem.kind}
+            activities={data.activities}
+            workoutSets={data.workoutSets}
+            customTypes={data.profile?.custom_activity_types || []}
+            onEdit={() => {
+              setDetailItem(null);
+              setActivityModal({
+                open: true,
+                type: detailItem.raw.activity_type,
+                existing: detailItem.raw,
+              });
+            }}
+            onDelete={() => {
+              setDetailItem(null);
+              if (detailItem.kind === "gym")
+                handleDeleteSession(detailItem.raw);
+              else handleDeleteActivity(detailItem.raw);
+            }}
+            onClose={() => setDetailItem(null)}
+          />
+        )}
 
-      {activityModal.open && (
-        <ActivityLogModal
-          open
-          initialType={activityModal.type}
-          customTypes={data.profile?.custom_activity_types || []}
-          existingActivity={activityModal.existing}
-          onSave={handleSaveActivity}
-          onClose={() =>
-            setActivityModal({ open: false, type: "badminton", existing: null })
-          }
-        />
-      )}
+        {activityModal.open && (
+          <ActivityLogModal
+            open
+            initialType={activityModal.type}
+            customTypes={data.profile?.custom_activity_types || []}
+            existingActivity={activityModal.existing}
+            onSave={handleSaveActivity}
+            onClose={() =>
+              setActivityModal({
+                open: false,
+                type: "badminton",
+                existing: null,
+              })
+            }
+          />
+        )}
 
-      {scanModal.open && (
-        <BodyScanModal
-          open
-          initialScanType={scanModal.scanType}
-          onSave={handleSaveBodyScan}
-          onClose={() => setScanModal({ open: false, scanType: "weigh_in" })}
-        />
-      )}
+        {scanModal.open && (
+          <BodyScanModal
+            open
+            initialScanType={scanModal.scanType}
+            onSave={handleSaveBodyScan}
+            onClose={() => setScanModal({ open: false, scanType: "weigh_in" })}
+          />
+        )}
 
-      {plateModal.open && (
-        <PlateCalcSheet
-          key={plateModal.weight}
-          open
-          initialWeight={plateModal.weight}
-          onClose={() => setPlateModal({ open: false, weight: 60 })}
-        />
-      )}
+        {plateModal.open && (
+          <PlateCalcSheet
+            key={plateModal.weight}
+            open
+            initialWeight={plateModal.weight}
+            onClose={() => setPlateModal({ open: false, weight: 60 })}
+          />
+        )}
+      </Suspense>
 
       <ConfirmModal
         open={Boolean(confirmState)}

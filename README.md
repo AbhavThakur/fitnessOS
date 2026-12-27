@@ -11,7 +11,7 @@ A single-user, phone-first Progressive Web App (Android & iOS) built for real-li
 
 ## Setup
 
-1. **Supabase Schema:** Run every file in [`src/data/migrations/`](src/data/migrations) in order (`001` to `005`) in the Supabase SQL Editor. `001` drops the old V1 tables and creates normalized tables with **Row Level Security enabled** on every table and scoped to `auth.uid()`.
+1. **Supabase Schema:** Run every file in [`src/data/migrations/`](src/data/migrations) in order (`001` to `006`) in the Supabase SQL Editor. `001` drops the old V1 tables and creates normalized tables with **Row Level Security enabled** on every table and scoped to `auth.uid()`.
 2. **Environment Variables:** Copy `.env.example` to `.env.local` (and set the same keys in Vercel):
    ```bash
    VITE_SUPABASE_URL=https://your-project.supabase.co

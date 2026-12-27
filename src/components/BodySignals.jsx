@@ -1,7 +1,7 @@
 import React from "react";
 import { ArrowRight, Moon, HeartPulse, Activity, Timer } from "lucide-react";
 import { SIGNAL_COLORS } from "../data/defaults";
-import { Sparkline } from "./Charts";
+import { Sparkline } from "./Sparkline";
 
 const ICONS = {
   sleep: Moon,
@@ -24,7 +24,7 @@ export function BodySignals({ signals, onNavigate }) {
           onClick={() =>
             signals.length > 0
               ? onNavigate("progress", "recovery")
-              : onNavigate("goals")
+              : onNavigate("goals", "settings")
           }
         >
           {signals.length > 0 ? "Trends" : "Connect"} <ArrowRight size={13} />

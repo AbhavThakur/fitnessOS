@@ -20,6 +20,7 @@ import {
   formatTimerClock,
 } from "../lib/metrics";
 import { SmoothTrendChart } from "./Charts";
+import { Modal } from "./Modal";
 
 export function TrainView({
   routines,
@@ -112,6 +113,7 @@ export function TrainView({
     );
     onUpdateDraft({
       ...activeDraft,
+      ended_at: null,
       exercises: nextExercises,
       rest_end_ms:
         nextDone && ex.default_rest_sec > 0
@@ -121,7 +123,9 @@ export function TrainView({
   };
 
   const handleFinish = async () => {
-    const finishedAtMs = Date.now();
+    // A retry after a failed save keeps the time the workout really ended
+    const endedAt = activeDraft.ended_at || new Date().toISOString();
+    const finishedAtMs = new Date(endedAt).getTime();
     const flatSets = [];
     for (const ex of activeDraft.exercises) {
       let workingNum = 0;
@@ -145,13 +149,17 @@ export function TrainView({
     }
     const totals = computeSessionTotals(flatSets);
     setFinishing(true);
-    await onFinishDraft(
+    const saved = await onFinishDraft(
       {
+        id: activeDraft.id,
         routine_id: activeDraft.routine_id || null,
         title: activeDraft.title,
         started_at: activeDraft.started_at,
-        ended_at: new Date().toISOString(),
-        duration_sec: elapsedSec,
+        ended_at: endedAt,
+        duration_sec: Math.max(
+          0,
+          (finishedAtMs - new Date(activeDraft.started_at).getTime()) / 1000,
+        ),
         total_sets: totals.totalSets,
         working_sets: totals.workingSets,
         total_volume_kg: totals.totalVolumeKg,
@@ -159,6 +167,8 @@ export function TrainView({
       },
       flatSets,
     );
+    if (saved === false && flatSets.length > 0)
+      onUpdateDraft({ ...activeDraft, ended_at: endedAt });
     setFinishing(false);
   };
 
@@ -320,6 +330,7 @@ export function TrainView({
                         type="button"
                         className="btn btn-ghost btn-icon-sm"
                         title="Plate math"
+                        aria-label={`Plate math for ${ex.name}`}
                         onClick={() =>
                           onOpenPlateCalc(ex.sets[0]?.weight_kg || 60)
                         }
@@ -330,6 +341,7 @@ export function TrainView({
                         type="button"
                         className="btn btn-ghost btn-icon-sm"
                         title="Remove exercise"
+                        aria-label={`Remove ${ex.name}`}
                         onClick={() =>
                           onUpdateDraft({
                             ...activeDraft,
@@ -382,6 +394,11 @@ export function TrainView({
                           type="button"
                           className={`set-type-btn ${s.is_warmup ? "warmup" : ""}`}
                           title="Tap to toggle Warmup / Working"
+                          aria-label={
+                            s.is_warmup
+                              ? "Warm-up set, tap to make it a working set"
+                              : `Set ${workingNum}, tap to make it a warm-up`
+                          }
                           onClick={() =>
                             updateDraftExercise(exIdx, (cur) => ({
                               ...cur,
@@ -397,6 +414,8 @@ export function TrainView({
                         </button>
                         <input
                           type="number"
+                          inputMode="decimal"
+                          onFocus={(e) => e.target.select()}
                           step="0.5"
                           min="0"
                           className="input mono"
@@ -415,6 +434,8 @@ export function TrainView({
                         />
                         <input
                           type="number"
+                          inputMode="numeric"
+                          onFocus={(e) => e.target.select()}
                           step="1"
                           min="0"
                           className="input mono"
@@ -435,6 +456,7 @@ export function TrainView({
                           type="button"
                           className={`set-check ${s.completed ? "checked" : ""}`}
                           onClick={() => toggleSetDone(exIdx, setIdx)}
+                          aria-pressed={s.completed}
                           aria-label="Mark set complete"
                         >
                           <Check size={18} />
@@ -658,6 +680,7 @@ export function TrainView({
                   type="button"
                   className="btn btn-ghost btn-icon-sm"
                   onClick={() => setEditingRoutineId(null)}
+                  aria-label="Close editor"
                 >
                   <X size={16} />
                 </button>
@@ -706,8 +729,8 @@ export function TrainView({
                       <div style={{ display: "flex", flexDirection: "column" }}>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-icon-sm"
-                          style={{ width: 28, height: 22, minHeight: 22 }}
+                          className="btn btn-ghost btn-icon-sm reorder-btn"
+                          aria-label={`Move ${ex.name} up`}
                           disabled={idx === 0}
                           onClick={() => {
                             const next = [...editingRoutine.exercises];
@@ -724,8 +747,8 @@ export function TrainView({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-icon-sm"
-                          style={{ width: 28, height: 22, minHeight: 22 }}
+                          className="btn btn-ghost btn-icon-sm reorder-btn"
+                          aria-label={`Move ${ex.name} down`}
                           disabled={idx === editingRoutine.exercises.length - 1}
                           onClick={() => {
                             const next = [...editingRoutine.exercises];
@@ -753,71 +776,36 @@ export function TrainView({
                     </div>
 
                     <div className="row" style={{ gap: 4 }}>
-                      <input
-                        type="number"
-                        min="1"
-                        max="12"
-                        className="input mono"
-                        style={{
-                          width: 58,
-                          minHeight: 34,
-                          padding: "4px 6px",
-                          fontSize: 12,
-                        }}
-                        title="Sets"
+                      <RoutineNumber
+                        label={`Sets of ${ex.name}`}
+                        max={12}
                         value={ex.default_sets}
-                        onChange={(e) => {
-                          const next = editingRoutine.exercises.map(
-                            (item, j) =>
-                              j === idx
-                                ? {
-                                    ...item,
-                                    default_sets: Math.max(
-                                      1,
-                                      Number(e.target.value) || 1,
-                                    ),
-                                  }
-                                : item,
-                          );
+                        onCommit={(default_sets) =>
                           onUpdateRoutine(editingRoutine.id, {
-                            exercises: next,
-                          });
-                        }}
+                            exercises: editingRoutine.exercises.map(
+                              (item, j) =>
+                                j === idx ? { ...item, default_sets } : item,
+                            ),
+                          })
+                        }
                       />
-                      <input
-                        type="number"
-                        min="1"
-                        max="300"
-                        className="input mono"
-                        style={{
-                          width: 58,
-                          minHeight: 34,
-                          padding: "4px 6px",
-                          fontSize: 12,
-                        }}
-                        title="Reps / Seconds"
+                      <RoutineNumber
+                        label={`Reps or seconds of ${ex.name}`}
+                        max={300}
                         value={ex.default_reps}
-                        onChange={(e) => {
-                          const next = editingRoutine.exercises.map(
-                            (item, j) =>
-                              j === idx
-                                ? {
-                                    ...item,
-                                    default_reps: Math.max(
-                                      1,
-                                      Number(e.target.value) || 1,
-                                    ),
-                                  }
-                                : item,
-                          );
+                        onCommit={(default_reps) =>
                           onUpdateRoutine(editingRoutine.id, {
-                            exercises: next,
-                          });
-                        }}
+                            exercises: editingRoutine.exercises.map(
+                              (item, j) =>
+                                j === idx ? { ...item, default_reps } : item,
+                            ),
+                          })
+                        }
                       />
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon-sm"
+                        aria-label={`Remove ${ex.name}`}
                         onClick={() =>
                           onUpdateRoutine(editingRoutine.id, {
                             exercises: editingRoutine.exercises.filter(
@@ -858,7 +846,7 @@ export function TrainView({
             >
               <div className="row" style={{ gap: 8 }}>
                 <TrendingUp size={18} color="var(--accent)" />
-                <h3>Estimated 1RM Progression</h3>
+                <h3>Your strength over time</h3>
               </div>
               <select
                 className="select"
@@ -883,11 +871,15 @@ export function TrainView({
               color="#ffb82e"
               emptyText="Log at least 1 working set of this exercise to start its progression curve."
             />
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Your estimated one-rep max (1RM): the most you could lift once,
+              worked out from your best set.
+            </p>
           </div>
 
           <div className="card">
             <div className="card-header">
-              <h3>Personal Records (Epley Est. 1RM)</h3>
+              <h3>Personal records</h3>
               <span className="badge badge-accent">
                 {exerciseRecords.length} lifts
               </span>
@@ -988,6 +980,32 @@ export function TrainView({
   );
 }
 
+/** Saves when you leave the field, because saving each keystroke let slow replies overwrite newer ones. */
+function RoutineNumber({ label, max, value, onCommit }) {
+  const commit = (e) => {
+    const next = Math.min(
+      max,
+      Math.max(1, Math.round(Number(e.target.value)) || value),
+    );
+    e.target.value = next;
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <input
+      key={value}
+      type="number"
+      inputMode="numeric"
+      min="1"
+      max={max}
+      className="input mono routine-number"
+      aria-label={label}
+      defaultValue={value}
+      onFocus={(e) => e.target.select()}
+      onBlur={commit}
+    />
+  );
+}
+
 function ExercisePickerModal({ exercises, onPick, onCreateExercise, onClose }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
@@ -1020,224 +1038,114 @@ function ExercisePickerModal({ exercises, onPick, onCreateExercise, onClose }) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-panel stack-sm"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="row-between">
-          <h3>Add Exercise</h3>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <Modal label="Add exercise" onClose={onClose} className="stack-sm">
+      <div className="row-between">
+        <h3>Add Exercise</h3>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
+      </div>
 
-        <div className="row" style={{ gap: 8 }}>
+      <div className="row" style={{ gap: 8 }}>
+        <input
+          className="input"
+          placeholder="Search exercises…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setCreating((v) => !v)}
+        >
+          {creating ? "List" : "+ New"}
+        </button>
+      </div>
+
+      {creating ? (
+        <form
+          onSubmit={handleCreate}
+          className="stack-sm"
+          style={{ paddingTop: 6 }}
+        >
           <input
             className="input"
-            placeholder="Search exercises…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            placeholder="Exercise name"
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+            required
           />
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setCreating((v) => !v)}
-          >
-            {creating ? "List" : "+ New"}
-          </button>
-        </div>
-
-        {creating ? (
-          <form
-            onSubmit={handleCreate}
-            className="stack-sm"
-            style={{ paddingTop: 6 }}
-          >
-            <input
-              className="input"
-              placeholder="Exercise name"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              required
-            />
-            <div className="grid-2" style={{ gap: 8 }}>
-              <select
-                className="select"
-                value={customCat}
-                onChange={(e) => setCustomCat(e.target.value)}
-              >
-                {EXERCISE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="select"
-                value={customMode}
-                onChange={(e) => setCustomMode(e.target.value)}
-              >
-                <option value="weight_reps">Weight × Reps</option>
-                <option value="bodyweight_reps">Bodyweight × Reps</option>
-                <option value="duration">Timed (seconds)</option>
-              </select>
-            </div>
-            <button type="submit" className="btn btn-primary">
-              Create &amp; Add
-            </button>
-          </form>
-        ) : (
-          <>
-            <div className="row-wrap">
-              {["All", ...EXERCISE_CATEGORIES].map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`chip ${cat === c ? "active" : ""}`}
-                  onClick={() => setCat(c)}
-                >
+          <div className="grid-2" style={{ gap: 8 }}>
+            <select
+              className="select"
+              value={customCat}
+              onChange={(e) => setCustomCat(e.target.value)}
+            >
+              {EXERCISE_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
                   {c}
-                </button>
+                </option>
               ))}
-            </div>
-            <div
-              className="stack-sm"
-              style={{ maxHeight: 340, overflowY: "auto" }}
+            </select>
+            <select
+              className="select"
+              value={customMode}
+              onChange={(e) => setCustomMode(e.target.value)}
             >
-              {filtered.map((ex) => (
-                <button
-                  key={ex.slug}
-                  type="button"
-                  className="list-item card-interactive"
-                  style={{ width: "100%", textAlign: "left" }}
-                  onClick={() => onPick(ex)}
-                >
-                  <div>
-                    <div className="small" style={{ fontWeight: 600 }}>
-                      {ex.name}
-                    </div>
-                    <div className="tiny muted">
-                      {ex.category} • {ex.equipment}
-                    </div>
+              <option value="weight_reps">Weight × Reps</option>
+              <option value="bodyweight_reps">Bodyweight × Reps</option>
+              <option value="duration">Timed (seconds)</option>
+            </select>
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Create &amp; Add
+          </button>
+        </form>
+      ) : (
+        <>
+          <div className="row-wrap">
+            {["All", ...EXERCISE_CATEGORIES].map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`chip ${cat === c ? "active" : ""}`}
+                onClick={() => setCat(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div
+            className="stack-sm"
+            style={{ maxHeight: 340, overflowY: "auto" }}
+          >
+            {filtered.map((ex) => (
+              <button
+                key={ex.slug}
+                type="button"
+                className="list-item card-interactive"
+                style={{ width: "100%", textAlign: "left" }}
+                onClick={() => onPick(ex)}
+              >
+                <div>
+                  <div className="small" style={{ fontWeight: 600 }}>
+                    {ex.name}
                   </div>
-                  <Plus size={16} color="var(--accent)" />
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function MiniLineChart({
-  points,
-  unit = "",
-  color = "#f5b82e",
-  emptyText,
-}) {
-  if (!points || points.length === 0) {
-    return (
-      <div className="empty-state">
-        <p className="small muted">{emptyText || "Not enough data yet."}</p>
-      </div>
-    );
-  }
-
-  const w = 520;
-  const h = 150;
-  const padX = 36;
-  const padY = 20;
-  const vals = points.map((p) => Number(p.value));
-  const rawMin = Math.min(...vals);
-  const rawMax = Math.max(...vals);
-  const minV =
-    rawMin === rawMax
-      ? Math.max(0, Math.round((rawMin - 1) * 10) / 10)
-      : rawMin;
-  const maxV = rawMin === rawMax ? Math.round((rawMax + 1) * 10) / 10 : rawMax;
-  const span = Math.max(0.5, maxV - minV);
-
-  const coords = points.map((p, i) => {
-    const x =
-      points.length === 1
-        ? w / 2
-        : padX + (i / (points.length - 1)) * (w - padX * 2);
-    const y = h - padY - ((p.value - minV) / span) * (h - padY * 2);
-    return { x, y, ...p };
-  });
-
-  const poly = coords
-    .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
-    .join(" ");
-
-  return (
-    <div>
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        style={{ width: "100%", height: 155, display: "block" }}
-      >
-        <line
-          x1={padX}
-          y1={padY}
-          x2={w - padX}
-          y2={padY}
-          stroke="rgba(255,255,255,0.06)"
-          strokeDasharray="4"
-        />
-        <line
-          x1={padX}
-          y1={h - padY}
-          x2={w - padX}
-          y2={h - padY}
-          stroke="rgba(255,255,255,0.1)"
-        />
-        <text x={4} y={padY + 4} fill="#8b94ab" fontSize="10">
-          {maxV}
-          {unit}
-        </text>
-        <text x={4} y={h - padY + 4} fill="#8b94ab" fontSize="10">
-          {minV}
-          {unit}
-        </text>
-        {coords.length >= 2 && (
-          <polyline
-            points={poly}
-            fill="none"
-            stroke={color}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-        {coords.map((c, i) => (
-          <g key={i}>
-            <circle
-              cx={c.x}
-              cy={c.y}
-              r="4.5"
-              fill={color}
-              stroke="#090b10"
-              strokeWidth="1.5"
-            />
-            <text
-              x={c.x}
-              y={h - 4}
-              textAnchor="middle"
-              fill="#8b94ab"
-              fontSize="10"
-            >
-              {c.label}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </div>
+                  <div className="tiny muted">
+                    {ex.category} • {ex.equipment}
+                  </div>
+                </div>
+                <Plus size={16} color="var(--accent)" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }
