@@ -1,0 +1,322 @@
+/* Form check: the invitation on Workouts and the full-screen camera. */
+
+.form-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 32px;
+  padding: 0 24px 0 28px;
+  overflow: hidden;
+}
+
+.form-invite > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px 0;
+}
+
+.form-invite h2 {
+  font-size: 2.1rem;
+  line-height: 1;
+}
+
+.form-invite > .form-invite-moves {
+  flex-direction: row;
+  align-items: flex-end;
+  align-self: end;
+  gap: 4px;
+  padding: 24px 0 0;
+}
+
+.form-invite-moves .form-guide {
+  width: 148px;
+}
+
+.form-guide {
+  display: block;
+}
+
+.modal-panel.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  height: min(100dvh, 940px);
+  max-height: none;
+  border: none;
+  background: #14664d;
+  color: #fff;
+}
+
+.form-panel :is(h2, h3),
+.form-panel .btn-secondary {
+  color: #fff;
+}
+
+.form-panel .btn-secondary {
+  border-color: rgb(255 255 255 / 0.6);
+  background: none;
+}
+
+.form-panel :focus-visible {
+  outline-color: #fff;
+}
+
+.form-panel label.btn:focus-within {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.form-panel > *,
+.form-done > * {
+  flex-shrink: 0;
+}
+
+.form-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-top h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+
+.form-lead {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* ── Choosing ───────────────────────────────────────────────────────────── */
+
+.form-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.form-picker h3 {
+  margin-bottom: 10px;
+  font-size: 1.3rem;
+}
+
+.form-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.form-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 14px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: #1b7a5c;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.form-choices button:hover {
+  background: #22896a;
+}
+
+.form-choices .form-guide {
+  width: 104px;
+}
+
+/* ── Before and during ──────────────────────────────────────────────────── */
+
+.form-intro {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+.form-intro .form-guide {
+  align-self: center;
+  width: min(100%, 300px);
+}
+
+.form-error {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: #a3271e;
+  font-weight: 600;
+}
+
+.form-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.form-panel > .form-view {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: #0a2f24;
+}
+
+.form-view :is(video, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.form-view[data-mirror="true"] :is(video, canvas) {
+  transform: scaleX(-1);
+}
+
+.form-count {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  min-width: 1.1em;
+  padding: 0 0.14em;
+  border-radius: 22px;
+  background: #ffc93c;
+  color: #14213d;
+  font-size: clamp(6rem, 30vw, 10rem);
+  font-weight: 800;
+  font-stretch: 80%;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+  text-align: center;
+}
+
+.form-message {
+  min-height: 2.5em;
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-stretch: 88%;
+  line-height: 1.15;
+}
+
+/* ── After ──────────────────────────────────────────────────────────────── */
+
+.form-done {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-total {
+  color: #ffc93c;
+  font-size: 5.4rem;
+  font-weight: 800;
+  font-stretch: 82%;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+
+.form-add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: #0f4f3c;
+}
+
+.form-add h3 {
+  font-size: 1.3rem;
+}
+
+.form-add-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.form-add-fields .input {
+  margin-top: 6px;
+  border-color: transparent;
+  background: #fff;
+  color: #14213d;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.form-reps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.form-reps li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.form-reps li strong {
+  grid-row: span 2;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.form-reps li span:first-of-type {
+  font-weight: 700;
+}
+
+.form-reps li[data-good="true"] strong {
+  color: #ffc93c;
+}
+
+@media (max-width: 900px) {
+  .form-invite {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 20px;
+  }
+
+  .form-invite > div {
+    padding: 20px 0 0;
+  }
+
+  .form-invite > .form-invite-moves {
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  .form-invite-moves .form-guide {
+    width: 31%;
+    max-width: 148px;
+  }
+}
+
+@media (max-width: 768px) {
+  .modal-panel.form-panel {
+    height: 100dvh;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px
+      calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .form-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

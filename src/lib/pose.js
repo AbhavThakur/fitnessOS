@@ -16,11 +16,22 @@ const create = (delegate) =>
   );
 
 /** Every file comes from this site and the picture never leaves the device. */
-export async function createPoseDetector() {
+async function createDetector() {
   try {
     return await create("GPU");
   } catch (err) {
     console.warn("Pose model falls back to the processor:", err.message);
     return create("CPU");
   }
+}
+
+let detector = null;
+
+/** Loading takes seconds, so one detector is kept for every set. */
+export function getPoseDetector() {
+  detector ||= createDetector().catch((err) => {
+    detector = null;
+    throw err;
+  });
+  return detector;
 }

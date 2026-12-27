@@ -25,11 +25,14 @@ import {
 } from "../lib/metrics";
 import { SmoothTrendChart } from "./Charts";
 import { Modal } from "./Modal";
-import { SquatGuide } from "./SquatGuide";
+import { addCheckedSet } from "../lib/form";
+import { MOVES } from "../lib/formMoves";
+import { FormGuide } from "./FormGuide";
 
-const SquatCheck = lazy(() =>
-  import("./SquatCheck").then((m) => ({ default: m.SquatCheck })),
+const FormCheck = lazy(() =>
+  import("./FormCheck").then((m) => ({ default: m.FormCheck })),
 );
+const CHOOSE = "choose";
 
 // Bumper plate colours, with the text that reads on each
 const PLATES = [
@@ -72,7 +75,8 @@ export function TrainView({
     exerciseRecords[0]?.slug || "bench_press",
   );
   const [finishing, setFinishing] = useState(false);
-  const [squatOpen, setSquatOpen] = useState(false);
+  // The exercise to check with the camera, or CHOOSE to pick one first
+  const [formSlug, setFormSlug] = useState(null);
 
   const effectiveSubTab = !activeDraft && subTab === "live" ? "splits" : subTab;
 
@@ -231,6 +235,15 @@ export function TrainView({
     setPickerOpen(false);
   };
 
+  const weightFor = (slug) => {
+    const running = activeDraft?.exercises.findLast((e) => e.slug === slug);
+    const next = running?.sets.find((s) => !s.completed && !s.is_warmup);
+    return Number(
+      (next || running?.sets.at(-1) || getLastSetsForSlug(slug)[0])
+        ?.weight_kg || 0,
+    );
+  };
+
   return (
     <div className="stack">
       <PageBanner
@@ -268,29 +281,45 @@ export function TrainView({
         </button>
       </div>
 
-      {squatOpen && (
+      {formSlug && (
         <Suspense fallback={null}>
-          <SquatCheck onClose={() => setSquatOpen(false)} />
+          <FormCheck
+            exercises={exercises}
+            initialSlug={formSlug === CHOOSE ? null : formSlug}
+            weightFor={weightFor}
+            hasWorkout={Boolean(activeDraft)}
+            onAdd={(exercise, set) => {
+              onUpdateDraft(addCheckedSet(activeDraft, exercise, set));
+              setFormSlug(null);
+              setSubTab("live");
+            }}
+            onClose={() => setFormSlug(null)}
+          />
         </Suspense>
       )}
 
       {effectiveSubTab === "splits" && (
-        <section className="paint court squat-invite">
+        <section className="paint court form-invite">
           <div>
-            <h2>Check your squat</h2>
+            <h2>Check your form</h2>
             <p>
-              Squat in front of your phone and hear every rep counted, with one
-              tip for the next set.
+              Train in front of your phone and hear every rep counted, with one
+              tip for the next set. It knows {Object.keys(MOVES).length}{" "}
+              exercises.
             </p>
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setSquatOpen(true)}
+              onClick={() => setFormSlug(CHOOSE)}
             >
-              <Camera size={18} /> Open squat check
+              <Camera size={18} /> Choose an exercise
             </button>
           </div>
-          <SquatGuide />
+          <div className="form-invite-moves">
+            <FormGuide move={MOVES.barbell_squat} />
+            <FormGuide move={MOVES.overhead_press} />
+            <FormGuide move={MOVES.barbell_curl} />
+          </div>
         </section>
       )}
 
@@ -371,6 +400,16 @@ export function TrainView({
                       </div>
                     </div>
                     <div className="row" style={{ gap: 4 }}>
+                      {MOVES[ex.slug] && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          aria-label={`Check ${ex.name} with the camera`}
+                          onClick={() => setFormSlug(ex.slug)}
+                        >
+                          <Camera size={15} /> Check
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon-sm"
